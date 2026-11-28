@@ -90,6 +90,74 @@ def _table(cfg, ss):
     return t
 
 
+def _sig_table(cfg, ss):
+    """Tabel uji signifikansi dari results/significance.json (bila ada)."""
+    path = Path(cfg["results_dir"]) / "significance.json"
+    if not path.exists():
+        return [Paragraph(
+            "<i>results/significance.json belum ada — jalankan "
+            "<font name='Courier'>python -m scripts.significance_test</font> "
+            "untuk mengisinya.</i>", ss["Body2"])]
+    data = json.loads(path.read_text())
+    block = []
+
+    # --- DeLong (rujukan utama) ---
+    rows = data.get("delong", [])
+    if rows:
+        body = [["Model A", "Model B", "AUC A", "AUC B", "z", "p", "Kesimpulan"]]
+        for r in rows:
+            body.append([r["model_a"], r["model_b"],
+                         f"{r['auc_a']:.3f}", f"{r['auc_b']:.3f}",
+                         f"{r['z']:+.2f}",
+                         "< 0.001" if r["p_value"] < 0.001 else f"{r['p_value']:.3f}",
+                         "berbeda nyata" if r["signifikan"] else "tidak"])
+        t = Table(body, colWidths=[3.6 * cm, 3.9 * cm, 1.6 * cm, 1.6 * cm,
+                                   1.4 * cm, 1.9 * cm, 3.6 * cm])
+        t.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), ACCENT),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cfd8e3")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+             [colors.white, colors.HexColor("#f5f8fc")]),
+        ]))
+        block.append(Paragraph("Uji DeLong — ROC-AUC dari probabilitas "
+                               "out-of-fold per subjek (n = 500 epoch)",
+                               ss["Body2"]))
+        block.append(Spacer(1, 3))
+        block.append(t)
+        block.append(Spacer(1, 8))
+
+    # --- Wilcoxon + bootstrap ---
+    rows = data.get("fold_tests", [])
+    if rows:
+        body = [["Model A", "Model B", "BA A", "BA B", "Selisih",
+                 "Bootstrap 95% CI", "p Wilcoxon"]]
+        for r in rows:
+            body.append([r["model_a"], r["model_b"],
+                         f"{r['ba_a']:.3f}", f"{r['ba_b']:.3f}",
+                         f"{r['diff']:+.3f}",
+                         f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]",
+                         f"{r['p_value']:.4f}"])
+        t = Table(body, colWidths=[3.5 * cm, 3.8 * cm, 1.3 * cm, 1.3 * cm,
+                                   1.6 * cm, 3.5 * cm, 2.0 * cm])
+        t.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), ACCENT),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cfd8e3")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+             [colors.white, colors.HexColor("#f5f8fc")]),
+        ]))
+        block.append(Paragraph("Wilcoxon antar-fold + bootstrap 95% CI "
+                               "selisih Balanced Accuracy", ss["Body2"]))
+        block.append(Spacer(1, 3))
+        block.append(t)
+    return block
+
+
 def _img(path, width, ss, caption=""):
     p = Path(path)
     if not p.exists():
@@ -181,7 +249,23 @@ def build(cfg=None):
         _img(fig_dir / "gradcam_contoh_TD.png", 17.2 * cm, ss),
         Paragraph("Contoh TD", ss["Cap"])]))
 
-    flow.append(Paragraph("6. Cara mereproduksi", ss["H"]))
+    flow.append(Paragraph("6. Uji signifikansi statistik", ss["H"]))
+    flow.append(Paragraph(
+        "Selisih skor antar-model diuji, tidak hanya dilaporkan. Wilcoxon "
+        "memakai 5 lipatan sehingga p terkecil yang mungkin adalah 0.0625 — "
+        "karena itu <b>DeLong</b> (n = 500 epoch) dan <b>bootstrap CI</b> "
+        "menjadi rujukan utama. Implementasi DeLong diverifikasi otomatis: "
+        "AUC identik dengan sklearn (selisih &lt; 1e-12).", ss["Body2"]))
+    flow.append(Spacer(1, 6))
+    for item in _sig_table(cfg, ss):
+        flow.append(item)
+    flow.append(Paragraph(
+        "Perintah verifikasi: <font name='Courier'>python -m "
+        "scripts.test_significance</font> (8 uji) dan <font "
+        "name='Courier'>python -m scripts.significance_test</font>.",
+        ss["Body2"]))
+
+    flow.append(Paragraph("7. Cara mereproduksi", ss["H"]))
     for line in [
         "<font name='Courier'>python run_all.py</font> — jalankan semua "
         "eksperimen (seed 42).",
@@ -189,6 +273,10 @@ def build(cfg=None):
         "buktikan anti-kebocoran.",
         "<font name='Courier'>streamlit run app.py</font> — demo interaktif "
         "(butuh server lokal).",
+        "<font name='Courier'>python -m scripts.test_significance</font> — "
+        "uji implementasi DeLong.",
+        "<font name='Courier'>python -m scripts.make_montage --check</font> — "
+        "verifikasi koordinat BioSemi64.",
         "<font name='Courier'>python -m scripts.make_pdf</font> — buat ulang "
         "PDF ini.",
     ]:
