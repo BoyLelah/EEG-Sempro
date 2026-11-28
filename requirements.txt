@@ -14,3 +14,5 @@ lightgbm
 
 # Aplikasi demo sidang
 streamlit
+reportlab
+pillow
