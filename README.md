@@ -71,6 +71,17 @@ Untuk mencoba dulu dengan data demo sintetis:
 python -m data.make_synthetic
 ```
 
+**Belum punya dataset asli?** Kandidat publik yang cocok (64 kanal, ASD vs TD):
+
+| Dataset | Akses | Subjek | Catatan |
+|---|---|---|---|
+| [SFARI_EEG `ds006780`](https://openneuro.org/datasets/ds006780) | terbuka | 66 ASD + 44 TD | **rekomendasi utama** — BioSemi 64 kanal, 512 Hz, BIDS, raw |
+| [`ds008763`](https://openneuro.org/datasets/ds008763) | terbuka | 80 | label **skor AQ-10**, bukan diagnosis klinis |
+| Simons Searchlight | perlu persetujuan | 56 | akses terbatas |
+
+Rincian kriteria pemilihan dan langkah praprosesnya ada di
+`docs/BAB3_METODOLOGI.md` bagian 3.2.2–3.2.3.
+
 ### 2. Jalankan seluruh pipeline
 
 ```bash
@@ -134,6 +145,7 @@ Panduan menjawab penguji + checklist sidang: **`docs/PANDUAN_SIDANG.md`**.
 │   ├── check_leakage.py     # verifikasi anti-kebocoran (wajib lulus)
 │   └── tune_eegnet.py       # alat bantu tuning EEGNet (opsional)
 ├── docs/
+│   ├── BAB3_METODOLOGI.md   # draf Bab 3 lengkap (angka dari kode)
 │   └── PANDUAN_SIDANG.md    # tanya-jawab penguji + checklist demo
 └── src/
     ├── channels.py          # montase 64 kanal + koordinat kepala
