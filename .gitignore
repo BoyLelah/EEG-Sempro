@@ -4,4 +4,5 @@ __pycache__/
 results/*
 !results/.gitkeep
 data/*.npz
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml
