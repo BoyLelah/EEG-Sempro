@@ -392,6 +392,17 @@ ringan diterapkan pada batch latih:
 
 Augmentasi **tidak** diterapkan pada data validasi maupun uji.
 
+**Cakupan augmentasi — perlu dinyatakan eksplisit karena memengaruhi
+perbandingan:** dari dua model *deep learning*, hanya **EEGNet** yang memakai
+augmentasi (`train_eegnet.py` mengirim `augment=augment_signal_batch`). Jalur
+**CNN topomap tidak memakai augmentasi** (`train_topomap_cnn.py` tidak
+mengirim argumen tersebut). Transformasi di atas memang dirancang untuk sinyal 1D
+(pergeseran waktu, *channel dropout*), sehingga tidak dapat dipakai langsung
+pada citra topomap 2D. Konsekuensinya, perbedaan performa EEGNet vs CNN topomap
+sebagian mencerminkan perbedaan resep pelatihan, bukan hanya perbedaan
+representasi. Asimetri ini dibahas pada Bab 4 §4.5.3 dan masuk daftar pekerjaan
+lanjutan.
+
 ### 3.8.3 Reproducibilitas
 
 Setiap lipatan memakai seed deterministik `random_state + fold` untuk

@@ -87,12 +87,31 @@ sebagai pusat. Bisa dibuktikan langsung: `python -m scripts.make_montage --check
 → `python -m scripts.test_significance` — 8 uji lulus, termasuk pemeriksaan
 bahwa AUC hasil hitung sendiri identik dengan `sklearn.roc_auc_score`.
 
+**"Perbandingan EEGNet vs CNN topomap adil? Bukankah resep latihnya beda?"**
+→ Ini pertanyaan tajam, dan jawaban terbaik adalah mengakui lalu menjelaskan.
+Hanya EEGNet yang memakai augmentasi (`augment_signal_batch`); CNN topomap
+tidak, karena transformasi itu (pergeseran waktu, channel dropout) dirancang
+untuk sinyal 1D dan tidak bisa dipakai langsung pada citra 2D. Jadi selisih
+0.148 BA **sebagian** berasal dari resep pelatihan yang belum setara, bukan
+murni keunggulan representasi 1D. Tambahan yang wajar: CNN topomap juga punya
+61K parameter dengan hanya 400 epoch latih per fold (rasio ±153:1) — jauh lebih
+rawan overfit. Rencana perbaikan: augmentasi citra (flip kiri-kanan, shift
+kecil, noise) untuk jalur topomap. Menyebut ini lebih kuat daripada dibantah
+penguji.
+
+**"Kalau augmentasinya ditambah, apakah CNN topomap bisa menang?"**
+→ Jangan berjanji. Jawab: belum diuji, jadi tidak diklaim. Yang bisa dikatakan
+adalah celah 0.148 BA terlalu besar untuk dijelaskan augmentasi saja, dan
+keunggulan EEGNet juga datang dari mempertahankan informasi fase dan bentuk
+gelombang yang memang hilang saat topomap diringkas menjadi 320 nilai.
+
 ## 6. Checklist sebelum sidang
 
 - [ ] `python -m scripts.check_leakage` → "HASIL: AMAN"
 - [ ] `python run_all.py` selesai tanpa error dan `comparison.md` terbaru
 - [ ] `python -m scripts.test_significance` → "SEMUA 8 UJI LULUS"
 - [ ] `python -m scripts.make_montage --check` → "COCOK"
+- [ ] Siap menjelaskan asimetri augmentasi (EEGNet pakai, CNN topomap tidak)
 - [ ] `results/significance.json` ada dan bisa dijelaskan
 - [ ] Figur topomap & Grad-CAM ada di `results/figures/`
 - [ ] `streamlit run app.py` terbuka, tombol penilaian subset berfungsi

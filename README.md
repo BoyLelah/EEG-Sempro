@@ -195,6 +195,13 @@ perangkat; nilainya ada di `results/comparison.md` setiap kali pipeline jalan.
 > menunjukkan bahwa citra 2D tidak otomatis menang — persis skenario yang
 > diantisipasi di rancangan.
 >
+> **Satu catatan keadilan perbandingan:** hanya EEGNet yang dilatih dengan
+> augmentasi (`augment_signal_batch`); CNN topomap dilatih tanpa augmentasi
+> karena transformasi itu dirancang untuk sinyal 1D. Jadi sebagian selisih
+> 0,148 BA mencerminkan resep pelatihan yang belum setara, bukan semata
+> keunggulan representasi 1D. Menambahkan augmentasi citra pada jalur topomap
+> adalah pekerjaan lanjutan yang jelas.
+>
 > **Catatan penting:** skor CNN topomap berubah dari 0.884 → 0.844 setelah
 > koordinat kanal diganti dari aproksimasi manual ke proyeksi BioSemi64 yang
 > sebenarnya. Penyebabnya bukan bug: generator data sintetis menanam pola per
