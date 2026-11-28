@@ -179,7 +179,7 @@ def augment_signal_batch(x, rng):
 
 
 def train_dl_model(model, X_train, y_train, X_val, y_val, cfg, device,
-                   input_unsqueeze=False, augment=None):
+                   input_unsqueeze=False, augment=None, seed=None):
     """Latih model torch dengan early stopping. Return (best_model, history).
 
     X_train/X_val : numpy (N, ...) — model menerima tensor float32.
@@ -190,21 +190,29 @@ def train_dl_model(model, X_train, y_train, X_val, y_val, cfg, device,
     augment: callable(x, rng) -> x'; None = tanpa augmentasi.
     """
     import torch
+    import random
 
-    torch.manual_seed(cfg["random_state"])
+    seed = cfg["random_state"] if seed is None else int(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
     model = model.to(device)
     opt = torch.optim.Adam(model.parameters(), lr=cfg["dl_lr"],
                            weight_decay=cfg["dl_weight_decay"])
     criterion = torch.nn.CrossEntropyLoss(
         label_smoothing=cfg.get("dl_label_smoothing", 0.0))
-    rng = np.random.default_rng(cfg["random_state"])
+    rng = np.random.default_rng(seed)
 
     val_ds = torch.utils.data.TensorDataset(
         _to_tensor(X_val), _to_tensor(y_val).long())
     val_dl = torch.utils.data.DataLoader(val_ds,
                                          batch_size=cfg["dl_batch_size"])
 
-    best_val_loss, best_state, patience = float("inf"), None, 0
+    # Model terbaik dipilih dari BALANCED ACCURACY validasi (metrik yang
+    # dilaporkan), bukan val_loss: pada EEG, cross-entropy bisa tetap ~ln(2)
+    # lama setelah akurasi naik, sehingga checkpoint loss terbaik justru
+    # menyimpan model yang belum belajar.
+    best_val_ba, best_val_loss, best_state, patience = -1.0, float("inf"), None, 0
     history = {"train_loss": [], "val_loss": [], "val_balanced_accuracy": []}
 
     X_np = np.asarray(X_train, dtype=np.float32)
@@ -245,18 +253,25 @@ def train_dl_model(model, X_train, y_train, X_val, y_val, cfg, device,
         history["val_loss"].append(val_loss)
         history["val_balanced_accuracy"].append(float(ba))
 
-        if val_loss < best_val_loss - 1e-4:
+        improved = ba > best_val_ba + 1e-4
+        if improved:
+            best_val_ba = ba
             best_val_loss = val_loss
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
             patience = 0
         else:
             patience += 1
-            if patience >= cfg["dl_early_stopping"]:
+            # EEGNet butuh puluhan epoch sebelum mulai membaik; tanpa warm-up
+            # early stopping sering berhenti saat model masih "hangat".
+            min_epochs = cfg.get("dl_min_epochs", 0)
+            if patience >= cfg["dl_early_stopping"] and (epoch + 1) >= min_epochs:
                 print(f"  early stopping di epoch {epoch + 1}")
                 break
 
     if best_state is not None:
         model.load_state_dict(best_state)
+    history["best_val_balanced_accuracy"] = float(best_val_ba)
+    history["best_val_loss"] = float(best_val_loss)
     return model, history
 
 

@@ -101,3 +101,64 @@ def plot_topomap(topomap, band_names, title="", cmap="viridis", save_path=None):
         plt.close(fig)
         return save_path
     return fig
+
+
+def plot_topomap_with_cam(topomap, cam, band_names, title="", save_path=None,
+                          cam_threshold=0.55, smooth_sigma=1.5):
+    """Figure 2 baris: topomap polos (atas) + overlay Grad-CAM (bawah).
+
+    Overlay hanya di area dengan nilai CAM >= cam_threshold supaya warna
+    topomap asli tetap terlihat (bukan tertutup peta panas seluruh kepala).
+    Band dengan skor tumpang-tindih tertinggi ditandai bintang.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    from scipy.ndimage import gaussian_filter
+
+    topomap = np.asarray(topomap)
+    cam = np.asarray(cam, dtype=float)
+    if smooth_sigma > 0:  # CAM berasal dari feature map 16x16 -> haluskan
+        cam = gaussian_filter(cam, sigma=smooth_sigma)
+        lo, hi = cam.min(), cam.max()
+        cam = (cam - lo) / (hi - lo + 1e-8)
+    n_bands = topomap.shape[0]
+    # batasi overlay ke dalam lingkaran kepala (luar kepala = topomap 0)
+    h, w = topomap.shape[1], topomap.shape[2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    radius = np.sqrt(((xx - (w - 1) / 2) / (w / 2)) ** 2 +
+                     ((yy - (h - 1) / 2) / (h / 2)) ** 2)
+    inside_head = radius <= 1.0
+    cam = np.where(inside_head, cam, 0.0)
+    band_score = [(topomap[b] * cam).sum() for b in range(n_bands)]
+    best = int(np.argmax(band_score))
+
+    fig, axes = plt.subplots(2, n_bands, figsize=(3 * n_bands, 6.0),
+                             squeeze=False)
+    cam_masked = np.ma.masked_less(cam, cam_threshold)
+    for b in range(n_bands):
+        label = BAND_LABELS.get(band_names[b], band_names[b])
+        if b == best:
+            label += " ★"
+        ax_top, ax_bot = axes[0, b], axes[1, b]
+        ax_top.imshow(topomap[b], cmap="viridis", vmin=0, vmax=1,
+                      origin="lower")
+        ax_top.set_title(label, fontsize=10,
+                         fontweight="bold" if b == best else "normal")
+        ax_bot.imshow(topomap[b], cmap="viridis", vmin=0, vmax=1,
+                      origin="lower")
+        ax_bot.imshow(cam_masked, cmap="jet", alpha=0.6, origin="lower",
+                      vmin=cam_threshold, vmax=1.0)
+        for ax in (ax_top, ax_bot):
+            ax.set_xticks([]); ax.set_yticks([])
+    axes[0, 0].set_ylabel("Topomap", fontsize=10)
+    axes[1, 0].set_ylabel("Grad-CAM", fontsize=10)
+    fig.suptitle(title, fontsize=12)
+    fig.tight_layout()
+    if save_path:
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        return save_path
+    return fig

@@ -27,13 +27,14 @@ DEFAULTS = {
     "topomap_method": "thin_plate_spline",
     "n_splits": 5,
     "random_state": 42,
-    "dl_epochs": 50,
+    "dl_epochs": 60,
     "dl_batch_size": 32,
-    "dl_lr": 0.0005,
+    "dl_lr": 0.001,
     "dl_weight_decay": 0.001,
     "dl_early_stopping": 15,
+    "dl_min_epochs": 35,
     "dl_label_smoothing": 0.05,
-    "eegnet_dropout": 0.5,
+    "eegnet_dropout": 0.3,
     "device": "auto",
 }
 

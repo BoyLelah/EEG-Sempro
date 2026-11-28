@@ -198,29 +198,14 @@ if cnn_path.exists():
         cam = GradCAM(m, m.last_conv)
         x = torch.as_tensor(topo[None]).to(device)
         cam_map = cam(x)
-        # Grad-CAM pada CNN topomap menyorot area spasial; peta yang sama
-        # di-overlay ke setiap band agar terlihat band mana yang topomap-nya
-        # paling relevan terhadap keputusan model.
-        band_score = [float((topo[b] * cam_map).sum()) for b in range(len(names))]
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, axes = plt.subplots(1, len(names), figsize=(3 * len(names), 3.2))
-        for ax, b, name in zip(axes, range(len(names)), names):
-            ax.imshow(topo[b], cmap="viridis", vmin=0, vmax=1, origin="lower")
-            ax.imshow(cam_map, cmap="jet", alpha=0.55, origin="lower")
-            if b == int(np.argmax(band_score)):
-                ax.set_title(f"{name} ★", fontsize=10, fontweight="bold")
-            else:
-                ax.set_title(name, fontsize=10)
-            ax.set_xticks([]); ax.set_yticks([])
-        pred_label = "ASD" if m(x).argmax(dim=1).item() == 1 else "TD"
-        fig.suptitle(f"Grad-CAM overlay (prediksi: {pred_label})")
-        fig.tight_layout()
+        from src.topomap import plot_topomap_with_cam
+        fig = plot_topomap_with_cam(
+            topo, cam_map, names,
+            title="Topomap (atas) + Grad-CAM (bawah) — "
+                  f"prediksi: {'ASD' if m(x).argmax(1).item() == 1 else 'TD'}")
         st.pyplot(fig)
-        st.caption("Area berwarna merah/kuning = area topomap yang paling "
-                   "berpengaruh terhadap keputusan model. ★ = band dengan "
-                   "skor tumpang-tindih Grad-CAM tertinggi.")
+        st.caption("Baris atas = topomap asli; baris bawah = overlay Grad-CAM "
+                   "(hanya area panas). ★ = band paling berpengaruh.")
     except Exception as e:
         st.warning(f"Grad-CAM gagal dibuat: {e}")
 else:

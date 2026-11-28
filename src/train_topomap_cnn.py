@@ -20,7 +20,7 @@ from .data_loader import load_dataset
 from .gradcam import GradCAM
 from .models.lightweight_cnn import LightweightCNN, count_parameters
 from .preprocessing import preprocess
-from .topomap import plot_topomap, topomap_dataset
+from .topomap import plot_topomap, plot_topomap_with_cam, topomap_dataset
 from .utils import (compute_metrics, get_device, inference_time_per_subject,
                     model_size_mb, predict_dl, split_internal_val,
                     summarize_folds, train_dl_model)
@@ -57,9 +57,12 @@ def run(cfg=None, data=None):
         # validasi internal dari subjek yang tidak ikut latih (anti-leak)
         tr_fit, tr_val = split_internal_val(tr, groups[tr], y[tr],
                                             seed=cfg["random_state"] + fold)
+        # Seed model baru per fold -> inisialisasi bobot deterministik.
+        torch.manual_seed(cfg["random_state"] + fold)
         model = LightweightCNN(in_channels=n_bands)
         model, _ = train_dl_model(model, X_topo[tr_fit], y[tr_fit],
-                                  X_topo[tr_val], y[tr_val], cfg, device)
+                                  X_topo[tr_val], y[tr_val], cfg, device,
+                                  seed=cfg["random_state"] + fold)
         prob = predict_dl(model, X_topo[te], device)
         oof_prob[te] = prob
         m = compute_metrics(y[te], prob)
@@ -108,28 +111,12 @@ def _save_example_figures(model, X_topo, y, cfg, device):
                      save_path=str(fig_dir / f"topomap_contoh_{tag}.png"))
         x = torch.as_tensor(X_topo[idx:idx + 1]).to(device)
         cam_map = cam(x)
-        # Peta Grad-CAM menyorot area spasial; overlay ke semua band agar
-        # terlihat band mana yang topomap-nya paling relevan.
-        band_score = [float((X_topo[idx][b] * cam_map).sum())
-                      for b in range(len(names))]
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, axes = plt.subplots(1, len(names), figsize=(3 * len(names), 3.2))
-        for ax, b, name in zip(axes, range(len(names)), names):
-            ax.imshow(X_topo[idx][b], cmap="viridis", vmin=0, vmax=1,
-                      origin="lower")
-            ax.imshow(cam_map, cmap="jet", alpha=0.55, origin="lower")
-            if b == int(np.argmax(band_score)):
-                ax.set_title(f"{name} ★", fontsize=10, fontweight="bold")
-            else:
-                ax.set_title(name, fontsize=10)
-            ax.set_xticks([]); ax.set_yticks([])
-        fig.suptitle(f"Grad-CAM overlay — contoh {tag}")
-        fig.tight_layout()
-        fig.savefig(fig_dir / f"gradcam_contoh_{tag}.png", dpi=150,
-                    bbox_inches="tight")
-        plt.close(fig)
+        # Peta Grad-CAM menyorot area spasial; overlay hanya di area panas
+        # supaya topomap asli tetap terbaca. Band paling relevan ditandai ★.
+        plot_topomap_with_cam(
+            X_topo[idx], cam_map, names,
+            title=f"Topomap + Grad-CAM — contoh {tag}",
+            save_path=str(fig_dir / f"gradcam_contoh_{tag}.png"))
     print(f"Figure contoh disimpan di {fig_dir}")
 
 

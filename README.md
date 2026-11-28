@@ -28,6 +28,23 @@ untuk memilih epoch/checkpoint — hanya untuk mengukur performa akhir.
 Tanpa ini, akurasi bisa terlihat lebih tinggi dari yang sebenarnya
 (*optimistic bias*) dan mudah diserang penguji.
 
+**Reproducibility:** setiap fold memakai seed deterministik
+(`random_state + fold`) untuk inisialisasi bobot dan augmentasi, sehingga dua
+kali run menghasilkan angka identik bit-per-bit (terverifikasi).
+
+**Warm-up epoch + checkpoint by Balanced Accuracy:** EEGNet butuh puluhan
+epoch sebelum mulai belajar. Dua pengaman dipakai di `config.yaml`:
+
+1. `dl_min_epochs: 35` — early stopping baru boleh aktif setelah epoch 35.
+2. Checkpoint terbaik dipilih dari **balanced accuracy validasi**, bukan
+   `val_loss`. Pada EEG, cross-entropy bisa tertahan di ~ln(2) (0.69) lama
+   setelah akurasi naik; memilih berdasarkan loss menyimpan model yang belum
+   belajar (pernah terjadi: loss "terbaik" 0.715 dengan akurasi 0.35).
+
+Tanpa keduanya, hasil antar-fold melompat antara 0.47 dan 1.00. Ini temuan
+penting untuk Bab 4 — varians pelatihan bisa disalahartikan sebagai perbedaan
+performa antar-model.
+
 ## Instalasi
 
 ```bash
@@ -69,7 +86,8 @@ results/
 ├── comparison.csv / .md       # tabel perbandingan performa + efisiensi
 ├── comparison.png             # grafik batang BA / AUC / F1
 ├── models/                    # model terlatih (.pt / .pkl)
-└── figures/                   # contoh topomap & Grad-CAM
+└── figures/                   # contoh topomap & Grad-CAM (2 baris:
+                               # topomap asli + overlay area panas)
 ```
 
 ### 3. Verifikasi anti-kebocoran (dijalankan otomatis di awal pipeline)

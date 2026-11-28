@@ -31,11 +31,12 @@ n_splits: 5                       # GroupKFold berdasarkan subject_id
 random_state: 42
 
 # --- Pelatihan deep learning ---
-dl_epochs: 50
+dl_epochs: 60
 dl_batch_size: 32
-dl_lr: 0.0005
+dl_lr: 0.001
 dl_weight_decay: 0.001
 dl_early_stopping: 15             # patience (epoch)
+dl_min_epochs: 35                 # warm-up minimum sebelum boleh stop
 dl_label_smoothing: 0.05
-eegnet_dropout: 0.5
+eegnet_dropout: 0.3
 device: auto                      # auto | cpu | cuda

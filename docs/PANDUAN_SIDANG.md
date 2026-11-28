@@ -36,7 +36,9 @@ demo.
 1. `python run_all.py --synthetic` (atau data asli) — tunjukkan log berurutan:
    verifikasi kebocoran → baseline → EEGNet → topomap CNN → tabel.
 2. Buka `results/comparison.md` — jelaskan kolom performa **dan** efisiensi.
-3. Buka `results/figures/topomap_contoh_ASD.png` dan `gradcam_contoh_ASD.png`.
+3. Buka `results/figures/topomap_contoh_ASD.png` (topomap 5 pita) dan
+   `gradcam_contoh_ASD.png` (baris atas topomap asli, baris bawah overlay
+   Grad-CAM; tanda ★ = band paling berpengaruh menurut model).
 4. Jalankan `streamlit run app.py` — pilih epoch, tunjukkan topomap, prediksi
    ketiga model, Grad-CAM, lalu tombol "Hitung akurasi pada subset ini".
 5. Tutup dengan keterbatasan (bagian 5).

@@ -59,11 +59,14 @@ def run(cfg=None, data=None):
         # validasi internal dari subjek yang tidak ikut latih (anti-leak)
         tr_fit, tr_val = split_internal_val(tr, groups[tr], y[tr],
                                             seed=cfg["random_state"] + fold)
+        # Seed model baru per fold -> inisialisasi bobot deterministik.
+        torch.manual_seed(cfg["random_state"] + fold)
         model = EEGNet(n_channels=n_ch, n_times=n_times,
                        dropout=cfg["eegnet_dropout"])
         model, _ = train_dl_model(model, X_sig[tr_fit], y[tr_fit],
                                   X_sig[tr_val], y[tr_val], cfg, device,
-                                  augment=augment_signal_batch)
+                                  augment=augment_signal_batch,
+                                  seed=cfg["random_state"] + fold)
         prob = predict_dl(model, X_sig[te], device)
         oof_prob[te] = prob
         m = compute_metrics(y[te], prob)
