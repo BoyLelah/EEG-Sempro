@@ -112,16 +112,85 @@ kalau salah, semua topomap dan Grad-CAM Anda salah.
 **Kriteria selesai:** `--check` melaporkan COCOK, 64 kanal, tidak ada koordinat
 `(0,0)`, jarak minimum antar-kanal > 0,1.
 
-**Jebakan:** urutan `CHANNELS_64` **harus sama** dengan urutan kanal di data
-sesudah `pick("eeg")`. Kalau tidak, topomap akan menaruh nilai kanal di posisi
-kanal lain — hasilnya tetap "terlihat wajar" dan tidak error, jadi bug ini paling
-berbahaya. Uji dengan menaruh sinyal buatan di satu kanal lalu periksa topomapnya.
+**Jebakan urutan:** urutan `CHANNELS_64` **harus sama** dengan urutan kanal di
+data sesudah `pick("eeg")`. Kalau tidak, topomap akan menaruh nilai kanal di
+posisi kanal lain — hasilnya tetap "terlihat wajar" dan tidak error, jadi bug ini
+paling berbahaya. `scripts/check_dataset.py` menangkap kasus ini (melaporkan
+"isi kanal sama tetapi URUTAN berbeda"); `build_dataset.py` juga sudah
+menyusun ulang kanal secara eksplisit lewat `raw.reorder_channels()`.
+
+**Jebakan saat regenerasi (sudah dialami):** `scripts/make_montage.py` mengimpor
+`COORDS_64` dari `src/channels.py`, dan di sana ada
+`assert set(CHANNELS_64) == set(COORDS_64)`. Begitu Anda mengganti
+`CHANNELS_64` tetapi belum mengganti `COORDS_64`, assert itu langsung gagal —
+termasuk saat menjalankan `make_montage` itu sendiri. Urutan yang benar:
+
+1. Ganti `CHANNELS_64` **dan** `COORDS_64` sekaligus (blok koordinat baru bisa
+   dibangun tanpa melewati assert, mis. dengan meng-`exec` `make_montage.py`
+   sambil menyuntikkan daftar kanal baru).
+2. Baru jalankan `.venv/bin/python -m scripts.make_montage --check`.
+
+**Angka hasil regenerasi yang sudah diverifikasi** (bila Anda mengikuti daftar
+kanal di atas): 64 kanal, jarak minimum antar kanal **0,161** (sebelumnya 0,127
+pada daftar lama), radius maksimum 1,000, sebaran kuadran 15/11/12/17 dengan 10
+kanal di garis tengah — lebih baik daripada daftar aproksimasi sebelumnya.
 
 ---
 
 ## Langkah 3 — Tulis pemuat BIDS → npz (2–4 jam)
 
-Ini pekerjaan baru; belum ada satu baris pun.
+> **STATUS: SELESAI (2026-11-28).** Skrip sudah ditulis dan diuji end-to-end
+> pada BIDS tiruan. Yang Anda perlukan hanya menjalankannya pada data asli.
+> Lihat `scripts/build_dataset.py` dan `scripts/check_dataset.py`.
+>
+> Bukti uji: BIDS 4 subjek -> `build_dataset` -> 60 epoch (64 kanal x 512
+> sampel, float32) -> `check_dataset` melaporkan struktur benar. 3 bug ditemukan
+> dan diperbaiki saat uji ini (deteksi `.fif`, grup `ASD SIBLING` tidak terbuang,
+> dan epoching menghasilkan 513 sampel alih-alih 512).
+
+```bash
+# Uji cepat 4 subjek dulu (wajib! jangan langsung penuh)
+.venv/bin/python -m scripts.build_dataset \
+    --bids-dir data/raw/ds006780 --limit 4 --out data/eeg_sample.npz
+.venv/bin/python -m scripts.check_dataset --path data/eeg_sample.npz
+
+# Bangun penuh setelah uji cepat bersih
+.venv/bin/python -m scripts.build_dataset \
+    --bids-dir data/raw/ds006780 --out data/eeg_dataset_asli.npz
+.venv/bin/python -m scripts.check_dataset --path data/eeg_dataset_asli.npz
+```
+
+**Opsi penting `build_dataset`:**
+
+| Opsi | Default | Kapan diubah |
+|---|---|---|
+| `--task` | `Restingstate` | hanya jika memakai paradigma lain |
+| `--epoch-seconds` | `4.0` | samakan dengan `epoch_seconds` di config.yaml |
+| `--target-sfreq` | `128` | samakan dengan `sfreq` di config.yaml |
+| `--reject-uv` | `150` | naikkan bila terlalu banyak epoch terbuang pada data anak |
+| `--max-epoch-per-subjek` | `0` (semua) | set 12–15 bila berkas terlalu besar atau waktu latih mepet |
+| `--limit` | `0` (semua) | **selalu pakai 4 dulu** untuk uji cepat |
+
+Selain `.npz`, skrip menulis `<out>_meta.csv` berisi `ados_css`, `fsiq`, `age`,
+`sex`, `srs2_total_t` per subjek — ini bahan analisis severitas di Langkah 9.
+
+### Catatan penting: skrip ini MENOLAK data bila montase belum diperbaiki
+
+Bila `CHANNELS_64` masih memuat `FC7/FC8/TP9/TP10` (aproksimasi), skrip akan
+mencetak:
+
+```
+[lewati] kanal tidak tersedia: ['FC7', 'FC8', 'TP9', 'TP10'] -> 0 epoch
+[gagal] tidak ada subjek yang berhasil diproses
+```
+
+Ini **disengaja**: lebih baik gagal terang-terangan daripada menghasilkan
+topomap yang salah tanpa gejala. Kerjakan Langkah 2 lebih dulu.
+
+---
+
+### Catatan lama (sudah tidak relevan — pekerjaan ini selesai)
+
 
 ```bash
 # Berkas yang dibuat: scripts/build_dataset.py
