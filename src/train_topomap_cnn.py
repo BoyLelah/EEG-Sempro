@@ -82,6 +82,7 @@ def run(cfg=None, data=None):
     results = {
         "Lightweight CNN (Topomap)": {
             "summary": summary,
+            "fold_metrics": fold_metrics,
             "oof_metrics": compute_metrics(y, oof_prob),
             "n_parameters": count_parameters(best_model),
             "model_size_mb": model_size_mb(str(model_path)),
@@ -89,6 +90,10 @@ def run(cfg=None, data=None):
             "model_path": str(model_path),
         }
     }
+    # simpan probabilitas out-of-fold per subjek (dibutuhkan uji DeLong)
+    np.savez(Path(cfg["results_dir"]) / "topomap_cnn_oof.npz",
+             y=y, oof_prob=oof_prob, groups=groups)
+
     out_path = Path(cfg["results_dir"]) / "topomap_cnn_metrics.json"
     with open(out_path, "w") as f:
         json.dump(results, f, indent=2)

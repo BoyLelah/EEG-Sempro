@@ -7,7 +7,8 @@ Jalankan seluruh pipeline dalam satu perintah:
 
 Hasil tersimpan di results/:
     baseline_metrics.json, eegnet_metrics.json, topomap_cnn_metrics.json
-    comparison.csv / comparison.md / comparison.png
+    comparison.csv / comparison.md / comparison.png / efficiency.png
+    significance.json (uji Wilcoxon, bootstrap CI, DeLong)
     models/*.pt, *.pkl  |  figures/*.png
 """
 
@@ -56,6 +57,14 @@ def main():
 
     from src import evaluate
     evaluate.run(cfg)
+
+    # uji signifikansi statistik antar model
+    from scripts import significance_test
+    try:
+        significance_test.main()
+    except SystemExit as exc:  # main() memakai sys.exit
+        if exc.code:
+            print(f"[info] significance_test keluar dengan kode {exc.code}")
     print("\nSelesai! Lihat folder results/ untuk metrik, model, dan figure.")
 
 

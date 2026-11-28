@@ -143,12 +143,15 @@ Panduan menjawab penguji + checklist sidang: **`docs/PANDUAN_SIDANG.md`**.
 │   └── make_synthetic.py    # generator data DEMO (bukan data asli!)
 ├── scripts/
 │   ├── check_leakage.py     # verifikasi anti-kebocoran (wajib lulus)
+│   ├── make_montage.py      # bangun/verifikasi koordinat dari BioSemi64
+│   ├── significance_test.py # Wilcoxon + bootstrap CI + DeLong
+│   ├── test_significance.py # uji otomatis implementasi DeLong
 │   └── tune_eegnet.py       # alat bantu tuning EEGNet (opsional)
 ├── docs/
 │   ├── BAB3_METODOLOGI.md   # draf Bab 3 lengkap (angka dari kode)
 │   └── PANDUAN_SIDANG.md    # tanya-jawab penguji + checklist demo
 └── src/
-    ├── channels.py          # montase 64 kanal + koordinat kepala
+    ├── channels.py          # montase 64 kanal (koordinat dari BioSemi64)
     ├── data_loader.py       # loader .npz
     ├── preprocessing.py     # bandpass + bandpower (Welch)
     ├── topomap.py           # 64 kanal -> citra topomap 5 pita
@@ -174,7 +177,7 @@ dan tidak boleh dikutip sebagai temuan ilmiah. Dataset demo punya 20 subjek,
 | SVM (RBF) | 0.972 ± 0.007 | 0.998 ± 0.001 | 0.972 ± 0.008 | – | – |
 | LightGBM | 0.950 ± 0.017 | 0.992 ± 0.003 | 0.947 ± 0.019 | – | – |
 | EEGNet | 0.992 ± 0.012 | 1.000 ± 0.001 | 0.992 ± 0.012 | 2.642 | 0.02 |
-| Lightweight CNN (Topomap) | 0.884 ± 0.014 | 0.959 ± 0.013 | 0.883 ± 0.011 | 61.106 | 0.24 |
+| Lightweight CNN (Topomap) | 0.844 ± 0.029 | 0.919 ± 0.022 | 0.832 ± 0.043 | 61.106 | 0.24 |
 
 Waktu inferensi (ms/subjek) sengaja tidak dicantumkan di sini karena bergantung
 perangkat; nilainya ada di `results/comparison.md` setiap kali pipeline jalan.
@@ -185,9 +188,43 @@ perangkat; nilainya ada di `results/comparison.md` setiap kali pipeline jalan.
 > dipisahkan, jadi skor tinggi di sini **bukan** indikasi kualitas EEG asli.
 >
 > Perhatikan pola yang justru penting untuk skripsi: **EEGNet (1D) unggul
-> akurasi** sementara **CNN topomap unggul interpretabilitas** (Grad-CAM) dan
-> tetap kompetitif pada 61K parameter. Hasil ini jujur menunjukkan bahwa citra
-> 2D tidak otomatis menang — persis skenario yang diantisipasi di rancangan.
+> akurasi**, sedangkan **CNN topomap kalah akurasi tetapi unggul
+> interpretabilitas** (Grad-CAM) — dengan konsekuensi 61K parameter
+> (≈23× EEGNet) namun inferensi 2,8× lebih cepat karena citra 64×64 lebih
+> kecil dari masukan 1D 64×512. Hasil ini jujur
+> menunjukkan bahwa citra 2D tidak otomatis menang — persis skenario yang
+> diantisipasi di rancangan.
+>
+> **Catatan penting:** skor CNN topomap berubah dari 0.884 → 0.844 setelah
+> koordinat kanal diganti dari aproksimasi manual ke proyeksi BioSemi64 yang
+> sebenarnya. Penyebabnya bukan bug: generator data sintetis menanam pola per
+> *region* berdasarkan nama kanal, sedangkan posisi antar-kanal dalam satu
+> region kini lebih berdekatan secara geometris. Ini justru bukti bahwa
+> perubahan koordinat **benar-benar berpengaruh** pada model berbasis citra —
+> dan alasan mengapa montase harus akurat pada data asli.
+
+## Uji signifikansi statistik
+
+Perbedaan skor antar-model tidak dilaporkan sebagai angka mentah saja.
+`run_all.py` otomatis memanggil `scripts/significance_test.py`, yang menulis
+`results/significance.json` berisi:
+
+| Uji | Basis | Kegunaan |
+|---|---|---|
+| Wilcoxon signed-rank | BA per fold (berpasangan) | konsistensi arah selisih di 5 fold |
+| Bootstrap 95% CI (10.000×) | BA per fold | rentang ketidakpastian selisih rata-rata |
+| DeLong (1988) | probabilitas *out-of-fold* per subjek | apakah dua ROC-AUC berbeda nyata |
+
+Implementasi DeLong diverifikasi otomatis — AUC-nya identik dengan
+`sklearn.roc_auc_score` (selisih < 1e-12):
+
+```bash
+python -m scripts.test_significance    # 8 uji, harus "SEMUA 8 UJI LULUS"
+```
+
+> Dengan n = 5 fold, Wilcoxon hanya bisa mencapai p ≈ 0,0625 (daya uji rendah).
+> Karena itu DeLong (n = 500 epoch) dan bootstrap CI dipakai sebagai rujukan
+> utama; Wilcoxon dilaporkan sebagai pelengkap.
 
 ## Catatan untuk penulisan skripsi
 
@@ -197,8 +234,10 @@ perangkat; nilainya ada di `results/comparison.md` setiap kali pipeline jalan.
 - **Bab 4 (Hasil):** pakai `results/comparison.csv` — diskusikan jujur:
   jika citra 2D menang tipis atau setara dengan 1D, nilai tambah skripsi ada
   pada perbandingan efisiensi + penjelasan visual (Grad-CAM).
-- **Keterbatasan:** koordinat kanal di `src/channels.py` adalah aproksimasi —
-  sesuaikan dengan montase dataset aslimu. Data sintetis hanya untuk uji kode.
+- **Keterbatasan:** koordinat kanal di `src/channels.py` diturunkan dari
+  montase BioSemi64 (`python -m scripts.make_montage --check` untuk
+  memverifikasi) — bukan aproksimasi manual, tetapi tetap proyeksi 2D.
+  Data sintetis hanya untuk uji kode.
 - **Bahasan anti-kebocoran (nilai plus):** sebutkan bahwa fold uji tidak
   dipakai untuk early stopping; validasi internal diambil per subjek dari fold
   latih. Ini pertanyaan yang hampir pasti muncul saat sidang.

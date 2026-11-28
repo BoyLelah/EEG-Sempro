@@ -232,11 +232,33 @@ koordinat ternormalisasi [-1, 1]. Setelah interpolasi:
 1. Piksel di luar lingkaran kepala (radius > 1,02) diset 0.
 2. Normalisasi min-max ke [0, 1] **per peta** (per epoch, per pita).
 
-> **Keterbatasan yang harus ditulis di Bab 3:** koordinat kanal di
-> `src/channels.py` adalah **aproksimasi simetris** yang disusun manual, bukan
-> posisi elektroda hasil pengukuran. Untuk dataset asli, koordinat sebaiknya
-> diambil dari montase resmi (mis. `mne.channels.make_standard_montage`
-> untuk BioSemi64) agar posisi topomap dapat dipertanggungjawabkan.
+**Sumber koordinat.** Koordinat 64 elektroda di `src/channels.py` **tidak
+disusun manual**, melainkan diturunkan dari montase resmi
+`mne.channels.make_standard_montage("biosemi64")`. Prosedurnya
+(`scripts/make_montage.py`):
+
+1. Ambil posisi 3D setiap elektroda dari montase BioSemi64.
+2. Proyeksikan ke bidang 2D dengan **proyeksi azimutal ekuidistan** terhadap Cz
+   sebagai titik pusat: Cz → (0, 0), tepi kepala → radius 1, sumbu +y ke
+   hidung, +x ke kanan.
+3. Skrip menuliskan tabel koordinat hasil proyeksi ke `src/channels.py`.
+
+Empat elektroda pada protokol 64-kanal BioSemi (FC7, FC8, TP9, TP10) tidak
+ada di nama montase BioSemi64 (yang memuat P9, P10, Iz, AFz sebagai gantinya),
+sehingga posisinya diturunkan: FC7/FC8 diambil sebagai titik tengah F7–FC5 dan
+F8–FC6; TP9/TP10 dari montase `standard_1020` (posisi mastoid), lalu
+disimetriskan.
+
+Konsistensi koordinat dapat diperiksa kapan saja:
+
+```bash
+python -m scripts.make_montage --check
+```
+
+Skrip membandingkan tabel di `src/channels.py` dengan hasil hitung ulang dari
+montase (toleransi 1e-3) dan mencetak `COCOK` bila identik. Hasil pemeriksaan
+terakhir: **COCOK**. Statistik montase: `theta_max` = 2,007 rad,
+Fpz = (0; 0,8), Oz = (0; −0,8), T7 = (−0,8; 0), FC7 = (−0,616; 0,347).
 
 ### 3.6.2 Arsitektur CNN ringan
 
@@ -407,10 +429,42 @@ kelas (mungkin terjadi pada GroupKFold dengan sedikit subjek), ROC-AUC dan F1
 tidak terdefinisi. Keduanya dicatat `NaN` dan dikecualikan dari rata-rata;
 jumlah lipatan valid dilaporkan eksplisit pada kolom "Fold valid".
 
-> **Belum dikerjakan:** uji signifikansi statistik (Wilcoxon berpasangan,
-> DeLong, atau *bootstrap* CI) belum diimplementasikan. Selisih antar-model
-> saat ini dilaporkan secara deskriptif. Ini perlu ditambahkan sebelum Bab 4
-> menyimpulkan "model A lebih baik daripada model B".
+### 3.9.1 Uji signifikansi statistik
+
+Selisih antar-model **tidak dilaporkan secara deskriptif saja**. Tiga uji
+dijalankan otomatis oleh `scripts/significance_test.py` (dipanggil di akhir
+`run_all.py`) dan hasilnya ditulis ke `results/significance.json`:
+
+| Uji | Data yang dipakai | Pertanyaan yang dijawab |
+|---|---|---|
+| **Wilcoxon signed-rank** berpasangan | BA tiap lipatan, dipasangkan per fold | Apakah median selisih antar-fold ≠ 0? |
+| **Bootstrap 95% CI** (10.000 resampel, seed 42) | BA tiap lipatan | Seberapa lebar ketidakpastian selisih rata-rata? |
+| **DeLong** (1988) berpasangan | probabilitas *out-of-fold* per subjek | Apakah dua ROC-AUC berbeda pada data yang sama? |
+
+Wilcoxon dipilih karena lipatan **tidak independen** (data latih saling
+tumpang tindih); ia hanya menguji konsistensi arah selisih di 5 lipatan.
+Karena itu hasil utamanya dilengkapi *bootstrap* CI: keputusan dianggap
+bermakna bila **seluruh interval tidak memuat nol**, bukan hanya bila p < 0,05.
+
+DeLong bekerja pada probabilitas *out-of-fold* seluruh subjek (bukan rata-rata
+lipatan), sehingga memakai n = 500 epoch dan memiliki daya uji jauh lebih
+tinggi daripada uji 5 lipatan. Ketiga trainer menyimpan probabilitas tersebut
+(`results/*_oof.npz`) khusus untuk keperluan ini.
+
+Kebenaran implementasi DeLong diverifikasi oleh `scripts/test_significance.py`
+(8 uji, semuanya lulus): AUC hasil hitung sendiri **sama persis** dengan
+`sklearn.metrics.roc_auc_score` (selisih < 1e-12), model yang sangat berbeda
+menghasilkan p < 0,001, dan dua model identik menghasilkan p = 1.
+
+```bash
+python -m scripts.test_significance    # verifikasi implementasi
+python -m scripts.significance_test    # uji pada hasil pipeline
+```
+
+> **Keterbatasan:** dengan hanya 5 lipatan, daya uji Wilcoxon sangat rendah
+> (p terkecil yang mungkin ≈ 0,0625 tanpa koreksi). Karena itu Wilcoxon
+> dilaporkan sebagai pelengkap, bukan bukti tunggal; DeLong dan *bootstrap* CI
+> adalah rujukan utama.
 
 ---
 
@@ -443,7 +497,9 @@ python run_all.py
    alat klinis. Tidak boleh digunakan untuk menegakkan diagnosis ASD.
 3. **Data sintetis tidak diklaim sebagai temuan.** Seluruh angka pada data
    demo hanya bukti fungsional pipeline.
-4. **Koordinat kanal masih aproksimasi** (lihat 3.6.1).
+4. **Koordinat kanal** diturunkan dari montase BioSemi64 (bukan aproksimasi
+   manual), tetapi tetap merupakan proyeksi 2D — distorsi lipatan kortikal
+   tidak dimodelkan (lihat 3.6.1).
 5. **Grad-CAM bersifat korelasional**, bukan penjelasan kausal.
 6. **Tanpa GPU.** Waktu pelatihan dan inferensi pada penelitian ini tidak
    mewakili performa perangkat keras modern.
@@ -455,10 +511,12 @@ python run_all.py
 | # | Pekerjaan | Status | Alasan |
 |---|---|---|---|
 | 1 | Pemuat dataset BIDS/EDF → `.npz` | ❌ belum | dibutuhkan begitu dataset asli tersedia |
-| 2 | Koordinat kanal dari montase resmi (MNE BioSemi64) | ❌ belum | topomap saat ini memakai aproksimasi |
-| 3 | Uji signifikansi (Wilcoxon / DeLong / bootstrap CI) | ❌ belum | agar klaim "lebih baik" dapat dipertanggungjawabkan |
+| 2 | Koordinat kanal dari montase resmi (MNE BioSemi64) | ✅ selesai | `scripts/make_montage.py`, terverifikasi `--check` |
+| 3 | Uji signifikansi (Wilcoxon / DeLong / bootstrap CI) | ✅ selesai | `scripts/significance_test.py` + 8 uji otomatis |
 | 4 | Praproses artefak otomatis (mis. `autoreject`) | ❌ belum | perlu untuk data asli yang bising |
 | 5 | Analisis per-pita dan per-region | ❌ belum | bahan pembahasan Bab 4 |
 
-Empat butir pertama bersifat **wajib** sebelum Bab 4 dapat diisi dengan angka
-yang dapat dipertahankan di sidang.
+Butir 1, 4, dan 5 masih terbuka. Butir 2 dan 3 sudah selesai dan terverifikasi;
+yang tersisa sebagai syarat Bab 4 adalah **dataset asli** — selama angka masih
+sintetis, seluruh perbandingan hanya membuktikan pipeline berfungsi, bukan
+temuan ilmiah.

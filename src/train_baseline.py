@@ -70,6 +70,7 @@ def run(cfg=None, data=None):
 
     gkf = GroupKFold(n_splits=cfg["n_splits"])
     results = {}
+    oof_store = {}
     for name, model_proto in build_models(cfg["random_state"]).items():
         fold_metrics, oof_prob = [], np.zeros((len(y), 2))
         for fold, (tr, te) in enumerate(gkf.split(X_feat, y, groups)):
@@ -87,8 +88,10 @@ def run(cfg=None, data=None):
         final_model = clone(model_proto).fit(X_feat, y)
         ms = inference_time_per_subject(
             lambda xb: final_model.predict_proba(xb), X_feat, groups)
+        oof_store[name] = oof_prob
         results[name] = {
             "summary": summary,
+            "fold_metrics": fold_metrics,
             "oof_metrics": compute_metrics(y, oof_prob),
             "inference_ms_per_subject": float(ms),
             "n_features": int(X_feat.shape[1]),
@@ -100,6 +103,11 @@ def run(cfg=None, data=None):
             with open(out, "wb") as f:
                 pickle.dump(final_model, f)
             results[name]["model_path"] = str(out)
+
+    # simpan probabilitas out-of-fold per subjek (dibutuhkan uji DeLong)
+    np.savez(Path(cfg["results_dir"]) / "baseline_oof.npz",
+             y=y, groups=groups,
+             **{f"prob_{k}": v for k, v in oof_store.items()})
 
     out_path = Path(cfg["results_dir"]) / "baseline_metrics.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)

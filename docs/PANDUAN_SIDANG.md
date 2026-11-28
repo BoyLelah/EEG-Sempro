@@ -55,8 +55,12 @@ demo.
 
 ## 5. Keterbatasan yang harus disebut (jujur)
 
-1. Koordinat 64 kanal di `src/channels.py` adalah **aproksimasi**; harus
-   disesuaikan dengan montase dataset asli.
+1. Koordinat 64 kanal di `src/channels.py` diturunkan dari montase resmi
+   **BioSemi64** lewat proyeksi azimutal ekuidistan berpusat di Cz
+   (`scripts/make_montage.py`, terverifikasi `--check` → COCOK). Yang tetap
+   menjadi keterbatasan: proyeksi 2D tidak memodelkan lipatan kortikal, dan
+   empat elektroda (FC7, FC8, TP9, TP10) diturunkan dari titik tengah /
+   mastoid karena tidak ada di nama montase.
 2. Data sintetis hanya untuk uji kode; hasilnya near-ceiling dan **tidak boleh**
    dijadikan klaim ilmiah.
 3. Topomap dihitung dari bandpower per epoch (4 detik); perubahan sangat cepat
@@ -64,11 +68,32 @@ demo.
 4. Jumlah subjek memengaruhi stabilitas GroupKFold; laporkan varians antar-fold.
 5. Grad-CAM hanya menjelaskan "di mana model melihat", bukan bukti kausalitas
    neurologis.
+6. Uji signifikansi Wilcoxon hanya memakai 5 lipatan, sehingga p terkecil yang
+   mungkin ≈ 0,0625. Rujukan utama adalah DeLong (n = 500 epoch) dan bootstrap
+   CI — sebutkan ini bila penguji mempertanyakan nilai p.
+
+### Pertanyaan yang hampir pasti muncul
+
+**"Selisih 0.992 dan 0.844 itu nyata atau kebetulan?"**
+→ Buka `results/significance.json`. Wilcoxon membandingkan BA antar-fold,
+bootstrap memberi CI selisih, DeLong menguji ROC-AUC berbasis probabilitas
+per subjek. Jawab dengan CI-nya, bukan hanya p.
+
+**"Koordinat topomap-nya dari mana?"**
+→ `mne.channels.make_standard_montage("biosemi64")`, diproyeksikan 2D dengan Cz
+sebagai pusat. Bisa dibuktikan langsung: `python -m scripts.make_montage --check`.
+
+**"Bagaimana Anda tahu uji statistiknya benar?"**
+→ `python -m scripts.test_significance` — 8 uji lulus, termasuk pemeriksaan
+bahwa AUC hasil hitung sendiri identik dengan `sklearn.roc_auc_score`.
 
 ## 6. Checklist sebelum sidang
 
 - [ ] `python -m scripts.check_leakage` → "HASIL: AMAN"
 - [ ] `python run_all.py` selesai tanpa error dan `comparison.md` terbaru
+- [ ] `python -m scripts.test_significance` → "SEMUA 8 UJI LULUS"
+- [ ] `python -m scripts.make_montage --check` → "COCOK"
+- [ ] `results/significance.json` ada dan bisa dijelaskan
 - [ ] Figur topomap & Grad-CAM ada di `results/figures/`
 - [ ] `streamlit run app.py` terbuka, tombol penilaian subset berfungsi
 - [ ] Cadangkan `results/` (screenshot tabel + grafik) untuk jaga-jaga
