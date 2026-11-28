@@ -58,6 +58,47 @@ def _to_markdown(df):
     return "\n".join(lines) + "\n"
 
 
+def _plot_efficiency(df, save_path, colors):
+    """Grafik efisiensi: parameter, ukuran model, waktu inferensi.
+
+    Hanya model yang punya angka parameter/ukuran yang diplot (baseline
+    klasik tidak punya bobot jaringan, jadi dicatat sebagai '-').
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    mask = df["Parameter"].apply(lambda v: isinstance(v, (int, float)))
+    if not mask.any():
+        return
+    sub = df[mask]
+    params = sub["Parameter"].astype(float).values
+    size_mb = sub["Ukuran Model (MB)"].astype(float).values
+    infer = sub["Inferensi (ms/subjek)"].astype(float).values
+    names = sub["Model"].tolist()
+    colors_sub = [colors[list(df["Model"]).index(n)] for n in names]
+
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+    panels = [(params, "Jumlah Parameter", "{:.0f}", False),
+              (size_mb, "Ukuran Model (MB)", "{:.2f}", False),
+              (infer, "Inferensi (ms/subjek)", "{:.1f}", False)]
+    for ax, (vals, title, fmt, logy) in zip(axes, panels):
+        bars = ax.bar(names, vals, color=colors_sub)
+        ax.set_title(title)
+        ax.tick_params(axis="x", rotation=15)
+        if max(vals) / max(min(vals), 1e-9) > 30:
+            ax.set_yscale("log")
+            ax.set_ylabel("log scale")
+        for bar, v in zip(bars, vals):
+            ax.text(bar.get_x() + bar.get_width() / 2, v * 1.05 if ax.get_yscale() == "log" else v,
+                    fmt.format(v), ha="center", fontsize=9)
+    fig.suptitle("Efisiensi model (parameter, ukuran file, waktu inferensi)",
+                 fontsize=12)
+    fig.tight_layout()
+    fig.savefig(save_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
 def run(cfg=None):
     cfg = cfg or load_config()
     df = collect_results(cfg)
@@ -76,14 +117,18 @@ def run(cfg=None):
         f.write(_to_markdown(df[cols]))
     print(f"\nTabel disimpan: {out_dir / 'comparison.csv'} & comparison.md")
 
-    # grafik batang
+    # grafik performa + efisiensi
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+
+    palette = ["#4C72B0", "#DD8452", "#55A868", "#8172B3", "#937860"]
+    colors = palette[:len(df)]
+
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4))
     for ax, col, title in zip(axes, ["BA_mean", "AUC_mean", "F1_mean"],
                               ["Balanced Accuracy", "ROC-AUC", "F1"]):
-        ax.bar(df["Model"], df[col], color=["#4C72B0", "#DD8452", "#55A868"][:len(df)])
+        ax.bar(df["Model"], df[col], color=colors)
         ax.set_title(title)
         ax.set_ylim(0, 1.05)
         ax.tick_params(axis="x", rotation=20)
@@ -93,7 +138,14 @@ def run(cfg=None):
     fig.savefig(out_dir / "comparison.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
     print(f"Grafik disimpan: {out_dir / 'comparison.png'}")
+
+    _plot_efficiency(df, out_dir / "efficiency.png", colors)
+    print(f"Grafik efisiensi disimpan: {out_dir / 'efficiency.png'}")
     return df
+
+
+if __name__ == "__main__":
+    run()
 
 
 if __name__ == "__main__":

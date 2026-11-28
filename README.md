@@ -29,8 +29,11 @@ Tanpa ini, akurasi bisa terlihat lebih tinggi dari yang sebenarnya
 (*optimistic bias*) dan mudah diserang penguji.
 
 **Reproducibility:** setiap fold memakai seed deterministik
-(`random_state + fold`) untuk inisialisasi bobot dan augmentasi, sehingga dua
-kali run menghasilkan angka identik bit-per-bit (terverifikasi).
+(`random_state + fold`) untuk inisialisasi bobot dan augmentasi. Dua kali run
+penuh menghasilkan **semua metrik identik** (BA/AUC/F1 per model sama persis);
+satu-satunya yang berubah adalah kolom *waktu inferensi*, karena itu
+pengukuran wall-clock — sebutkan ini di Bab 4 agar tidak dianggap tidak
+konsisten.
 
 **Warm-up epoch + checkpoint by Balanced Accuracy:** EEGNet butuh puluhan
 epoch sebelum mulai belajar. Dua pengaman dipakai di `config.yaml`:
@@ -85,6 +88,7 @@ results/
 ├── topomap_cnn_metrics.json   # metrik Lightweight CNN
 ├── comparison.csv / .md       # tabel perbandingan performa + efisiensi
 ├── comparison.png             # grafik batang BA / AUC / F1
+├── efficiency.png             # grafik parameter / ukuran / waktu inferensi
 ├── models/                    # model terlatih (.pt / .pkl)
 └── figures/                   # contoh topomap & Grad-CAM (2 baris:
                                # topomap asli + overlay area panas)
@@ -153,17 +157,25 @@ dan tidak boleh dikutip sebagai temuan ilmiah. Dataset demo punya 20 subjek,
 500 epoch, dan isyarat kelas yang sengaja dibuat agar bisa dipelajari
 (pola bandpower per region + pergeseran puncak alpha 0.9 Hz).
 
-| Model | Balanced Acc | ROC-AUC | F1 | Parameter | Ukuran (MB) | Inferensi (ms/subjek) |
-|---|---|---|---|---|---|---|
-| SVM (RBF) | lihat `results/comparison.csv` | | | – | – | |
-| LightGBM | lihat `results/comparison.csv` | | | – | – | |
-| EEGNet | lihat `results/comparison.csv` | | | ~2.6K | 0.02 | |
-| Lightweight CNN (Topomap) | lihat `results/comparison.csv` | | | ~61K | 0.24 | |
+| Model | Balanced Acc | ROC-AUC | F1 | Parameter | Ukuran (MB) |
+|---|---|---|---|---|---|
+| SVM (RBF) | 0.972 ± 0.007 | 0.998 ± 0.001 | 0.972 ± 0.008 | – | – |
+| LightGBM | 0.950 ± 0.017 | 0.992 ± 0.003 | 0.947 ± 0.019 | – | – |
+| EEGNet | 0.992 ± 0.012 | 1.000 ± 0.001 | 0.992 ± 0.012 | 2.642 | 0.02 |
+| Lightweight CNN (Topomap) | 0.884 ± 0.014 | 0.959 ± 0.013 | 0.883 ± 0.011 | 61.106 | 0.24 |
 
-> Tabel ini sengaja tidak diisi angka statis: jalankan `python run_all.py`
-> maka `results/comparison.md` selalu berisi hasil terbaru yang reproducible
-> (seed 42). Data sintetis mudah dipisahkan sehingga semua model bisa sangat
-> tinggi — itu wajar untuk demo, bukan indikasi kualitas EEG asli.
+Waktu inferensi (ms/subjek) sengaja tidak dicantumkan di sini karena bergantung
+perangkat; nilainya ada di `results/comparison.md` setiap kali pipeline jalan.
+
+> Angka di atas adalah rerun deterministik terakhir (seed 42) dan **akan
+> berubah** bila data demo dibuat ulang dengan seed/noise berbeda. Jalankan
+> `python run_all.py` untuk memperbarui. Data sintetis memang mudah
+> dipisahkan, jadi skor tinggi di sini **bukan** indikasi kualitas EEG asli.
+>
+> Perhatikan pola yang justru penting untuk skripsi: **EEGNet (1D) unggul
+> akurasi** sementara **CNN topomap unggul interpretabilitas** (Grad-CAM) dan
+> tetap kompetitif pada 61K parameter. Hasil ini jujur menunjukkan bahwa citra
+> 2D tidak otomatis menang — persis skenario yang diantisipasi di rancangan.
 
 ## Catatan untuk penulisan skripsi
 
