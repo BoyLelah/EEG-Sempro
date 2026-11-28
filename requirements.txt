@@ -1,0 +1,16 @@
+# Dependensi utama
+numpy
+scipy
+scikit-learn
+matplotlib
+pandas
+pyyaml
+
+# Deep learning (EEGNet & Lightweight CNN)
+torch
+
+# Model klasik opsional (fallback ke SVM bila tidak ada)
+lightgbm
+
+# Aplikasi demo sidang
+streamlit

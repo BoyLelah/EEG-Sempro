@@ -1,1 +1,165 @@
-# EEG-Sempro
+# Klasifikasi EEG ASD vs TD — Topomap Multi-Frekuensi + Lightweight CNN
+
+Skripsi: mengubah sinyal EEG 64 kanal menjadi **citra topomap multi-frekuensi
+(2D)**, lalu mengklasifikasikannya dengan **CNN ringan**, dengan validasi
+**subject-independent** yang jujur (tanpa kebocoran data antar-subjek).
+
+## Tiga pendekatan yang dibandingkan
+
+| # | Pendekatan | Input | Model |
+|---|-----------|-------|-------|
+| 1 | **Baseline Klasik** | Fitur bandpower tabular (Delta, Theta, Alpha, Beta, Low-Gamma) | SVM (RBF) / LightGBM |
+| 2 | **Baseline Sinyal 1D** | Sinyal mentah 64 kanal | EEGNet |
+| 3 | **Model Utama (Citra 2D)** | Topomap 2D multi-frekuensi (5 pita × 64×64) | Lightweight CNN + Grad-CAM |
+
+Ketiganya dibandingkan dari sisi **performa** (Balanced Accuracy, ROC-AUC, F1)
+dan **efisiensi** (jumlah parameter, ukuran model, waktu inferensi per subjek).
+
+## Validasi subject-independent (penting!)
+
+Semua eksperimen memakai **GroupKFold berdasarkan `subject_id`** — subjek pada
+fold uji tidak pernah muncul di fold latih. Ini mencegah *data leakage* yang
+membuat akurasi terlihat tinggi padahal model hanya menghafal subjek.
+
+Untuk model deep learning ada **lapisan pengaman kedua**: early stopping
+memakai *validasi internal* yang dipisah **per subjek** dari fold latih
+(`src/utils.py: split_internal_val`). Jadi fold uji sama sekali tidak dipakai
+untuk memilih epoch/checkpoint — hanya untuk mengukur performa akhir.
+Tanpa ini, akurasi bisa terlihat lebih tinggi dari yang sebenarnya
+(*optimistic bias*) dan mudah diserang penguji.
+
+## Instalasi
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+> **Penting:** `pyyaml` wajib terpasang. Bila tidak, `config.yaml` diabaikan
+> dan pipeline memakai nilai default (akan muncul peringatan). Cek dengan
+> `python -c "import yaml; print(yaml.__version__)"`.
+
+## Cara pakai
+
+### 1. Siapkan data
+
+Simpan dataset sebagai `data/eeg_dataset.npz` (format: lihat `data/README.md`).
+Untuk mencoba dulu dengan data demo sintetis:
+
+```bash
+python -m data.make_synthetic
+```
+
+### 2. Jalankan seluruh pipeline
+
+```bash
+python run_all.py               # data asli dari config.yaml
+python run_all.py --synthetic   # buat data demo sintetis, lalu jalan
+python run_all.py --skip-dl     # hanya baseline klasik (tanpa torch)
+```
+
+Hasil di `results/`:
+
+```
+results/
+├── baseline_metrics.json      # metrik SVM/LightGBM per fold
+├── eegnet_metrics.json        # metrik EEGNet
+├── topomap_cnn_metrics.json   # metrik Lightweight CNN
+├── comparison.csv / .md       # tabel perbandingan performa + efisiensi
+├── comparison.png             # grafik batang BA / AUC / F1
+├── models/                    # model terlatih (.pt / .pkl)
+└── figures/                   # contoh topomap & Grad-CAM
+```
+
+### 3. Verifikasi anti-kebocoran (dijalankan otomatis di awal pipeline)
+
+```bash
+python -m scripts.check_leakage
+```
+
+Membuktikan tiap fold: tidak ada subjek uji di data latih, subjek validasi
+internal bukan subjek uji, dan tidak ada subjek yang ikut dilatih sekaligus
+divalidasi. Keluar dengan kode ≠ 0 bila ada kebocoran.
+
+### 4. Demo sidang (Streamlit)
+
+```bash
+streamlit run app.py
+```
+
+Menampilkan topomap, prediksi ketiga model, Grad-CAM, dan tombol hitung
+akurasi pada subset demo.
+
+### 5. (Opsional) Tuning EEGNet
+
+```bash
+python -m scripts.tune_eegnet     # grid kecil kernel_length × F1, 2 fold
+```
+
+Panduan menjawab penguji + checklist sidang: **`docs/PANDUAN_SIDANG.md`**.
+
+## Struktur proyek
+
+```
+├── config.yaml              # semua parameter (band, fold, epoch, dll)
+├── run_all.py               # jalankan semua eksperimen sekaligus
+├── app.py                   # aplikasi demo Streamlit
+├── data/
+│   ├── README.md            # format dataset
+│   └── make_synthetic.py    # generator data DEMO (bukan data asli!)
+├── scripts/
+│   ├── check_leakage.py     # verifikasi anti-kebocoran (wajib lulus)
+│   └── tune_eegnet.py       # alat bantu tuning EEGNet (opsional)
+├── docs/
+│   └── PANDUAN_SIDANG.md    # tanya-jawab penguji + checklist demo
+└── src/
+    ├── channels.py          # montase 64 kanal + koordinat kepala
+    ├── data_loader.py       # loader .npz
+    ├── preprocessing.py     # bandpass + bandpower (Welch)
+    ├── topomap.py           # 64 kanal -> citra topomap 5 pita
+    ├── features.py          # fitur tabular untuk baseline klasik
+    ├── gradcam.py           # Grad-CAM
+    ├── train_baseline.py    # Baseline 1: SVM / LightGBM
+    ├── train_eegnet.py      # Baseline 2: EEGNet (1D)
+    ├── train_topomap_cnn.py # Model utama: Lightweight CNN (2D)
+    ├── evaluate.py          # tabel perbandingan + efisiensi
+    ├── utils.py             # metrik, efisiensi, training loop + anti-leak split
+    └── models/              # definisi EEGNet & Lightweight CNN
+```
+
+## Hasil demo pada data sintetis
+
+Angka di bawah **hanya untuk memastikan kode berjalan** — bukan hasil skripsi
+dan tidak boleh dikutip sebagai temuan ilmiah. Dataset demo punya 20 subjek,
+500 epoch, dan isyarat kelas yang sengaja dibuat agar bisa dipelajari
+(pola bandpower per region + pergeseran puncak alpha 0.9 Hz).
+
+| Model | Balanced Acc | ROC-AUC | F1 | Parameter | Ukuran (MB) | Inferensi (ms/subjek) |
+|---|---|---|---|---|---|---|
+| SVM (RBF) | lihat `results/comparison.csv` | | | – | – | |
+| LightGBM | lihat `results/comparison.csv` | | | – | – | |
+| EEGNet | lihat `results/comparison.csv` | | | ~2.6K | 0.02 | |
+| Lightweight CNN (Topomap) | lihat `results/comparison.csv` | | | ~61K | 0.24 | |
+
+> Tabel ini sengaja tidak diisi angka statis: jalankan `python run_all.py`
+> maka `results/comparison.md` selalu berisi hasil terbaru yang reproducible
+> (seed 42). Data sintetis mudah dipisahkan sehingga semua model bisa sangat
+> tinggi — itu wajar untuk demo, bukan indikasi kualitas EEG asli.
+
+## Catatan untuk penulisan skripsi
+
+- **Bab 3 (Metodologi):** jelaskan preprocessing (bandpass 0.5–45 Hz, Welch),
+  interpolasi topomap (thin-plate spline), arsitektur CNN ringan, dan
+  GroupKFold subject-independent.
+- **Bab 4 (Hasil):** pakai `results/comparison.csv` — diskusikan jujur:
+  jika citra 2D menang tipis atau setara dengan 1D, nilai tambah skripsi ada
+  pada perbandingan efisiensi + penjelasan visual (Grad-CAM).
+- **Keterbatasan:** koordinat kanal di `src/channels.py` adalah aproksimasi —
+  sesuaikan dengan montase dataset aslimu. Data sintetis hanya untuk uji kode.
+- **Bahasan anti-kebocoran (nilai plus):** sebutkan bahwa fold uji tidak
+  dipakai untuk early stopping; validasi internal diambil per subjek dari fold
+  latih. Ini pertanyaan yang hampir pasti muncul saat sidang.
+- **Kalau EEGNet kalah/menang jauh:** jangan sesuaikan data agar "bagus".
+  Diskusikan bahwa data sintetis punya isyarat rekayasa; pada EEG asli hasil
+  antar-model biasanya lebih berdekatan dan lebih rendah dari angka demo.

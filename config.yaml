@@ -1,0 +1,41 @@
+# ============================================================
+# Konfigurasi utama — EEG ASD vs TD
+# ============================================================
+
+# --- Path ---
+data_path: data/eeg_dataset.npz   # file dataset (lihat data/README.md)
+results_dir: results
+models_dir: results/models
+figures_dir: results/figures
+
+# --- Sinyal ---
+sfreq: 128                        # sampling rate (Hz), timpa dari file npz bila ada
+filter_low: 0.5                   # bandpass bawah (Hz)
+filter_high: 45.0                 # bandpass atas (Hz)
+epoch_seconds: 4.0                # panjang epoch untuk EEGNet (detik)
+
+# --- Pita frekuensi (Hz) ---
+bands:
+  delta: [0.5, 4.0]
+  theta: [4.0, 8.0]
+  alpha: [8.0, 13.0]
+  beta: [13.0, 30.0]
+  low_gamma: [30.0, 45.0]
+
+# --- Topomap ---
+topomap_size: 64                  # ukuran grid citra (64x64)
+topomap_method: thin_plate_spline # interpolasi: thin_plate_spline | linear | cubic
+
+# --- Validasi subject-independent ---
+n_splits: 5                       # GroupKFold berdasarkan subject_id
+random_state: 42
+
+# --- Pelatihan deep learning ---
+dl_epochs: 50
+dl_batch_size: 32
+dl_lr: 0.0005
+dl_weight_decay: 0.001
+dl_early_stopping: 15             # patience (epoch)
+dl_label_smoothing: 0.05
+eegnet_dropout: 0.5
+device: auto                      # auto | cpu | cuda

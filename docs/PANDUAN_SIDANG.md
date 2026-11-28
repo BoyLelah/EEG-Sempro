@@ -1,0 +1,71 @@
+# Panduan Sidang — EEG ASD vs TD (Topomap + CNN Ringan)
+
+Dokumen ini merangkum cara menjawab pertanyaan penguji dan cara mengutip hasil
+dari repo ini secara jujur. Semua angka **wajib** diambil dari
+`results/comparison.md` hasil run terakhir, bukan dari memori atau dari data
+demo.
+
+---
+
+## 1. Satu menit menjelaskan penelitian
+
+> Saya mengubah sinyal EEG 64 kanal menjadi citra topomap multi-frekuensi
+> (5 pita: delta, theta, alpha, beta, low-gamma), lalu mengklasifikasikannya
+> dengan CNN ringan. Sebagai pembanding saya pakai dua baseline: fitur
+> bandpower + SVM/LightGBM, dan sinyal 1D mentah + EEGNet. Semua dievaluasi
+> dengan GroupKFold berdasarkan `subject_id`, jadi subjek uji tidak pernah
+> muncul saat latihan. Saya membandingkan bukan hanya akurasi, tetapi juga
+> jumlah parameter, ukuran model, dan waktu inferensi per subjek, plus
+> Grad-CAM untuk menjelaskan area otak yang dipakai model.
+
+## 2. Pertanyaan yang hampir pasti muncul
+
+| Pertanyaan penguji | Jawaban singkat | Bukti di repo |
+|---|---|---|
+| "Bagaimana mencegah data leakage?" | GroupKFold per `subject_id`; fold uji tidak dipakai untuk early stopping. Validasi internal diambil dari subjek fold latih. | `scripts/check_leakage.py` (5/5 fold OK), `src/utils.py: split_internal_val` |
+| "Normalisasi di-fit di mana?" | StandardScaler hanya di-fit di fold latih (pipeline sklearn). Topomap dihitung per epoch, tanpa statistik global data uji. | `src/train_baseline.py`, `src/train_topomap_cnn.py` |
+| "Kenapa topomap, bukan sinyal 1D?" | Topomap mengeksploitasi struktur spasial antar-elektroda sehingga CNN ringan (+Grad-CAM) bisa menjelaskan lokasi. Baseline 1D jadi pembanding jujur. | `src/topomap.py`, `results/figures/` |
+| "Apa kelebihan model Anda kalau kalah akurasi?" | Efisiensi (parameter/ukuran/waktu) dan interpretabilitas visual. Perbandingan dilakukan apa adanya. | `results/comparison.csv`, `comparison.png` |
+| "Kenapa CNN ringan, bukan MobileNetV2?" | Dataset kecil per subjek -> model besar mudah overfit. CNN ringan ~61K parameter, file 0.24 MB, cukup untuk demo web. | `src/models/lightweight_cnn.py` |
+| "Apa arti Grad-CAM di sini?" | Peta kontribusi area spasial topomap terhadap prediksi; membantu melihat band/region mana yang dominan. | `src/gradcam.py`, `app.py` |
+| "Kenapa hasil data demo tinggi sekali?" | Data demo sintetis ditanam isyarat, jadi bukan bukti performa nyata. Hasil skripsi harus dari data asli. | `data/README.md` bagian "Data demo" |
+| "Bagaimana reproducibility?" | Semua seed dari `config.yaml` (seed 42), urutan fold deterministik, satu perintah `python run_all.py`. | `config.yaml`, `run_all.py` |
+
+## 3. Alur demo di depan penguji
+
+1. `python run_all.py --synthetic` (atau data asli) — tunjukkan log berurutan:
+   verifikasi kebocoran → baseline → EEGNet → topomap CNN → tabel.
+2. Buka `results/comparison.md` — jelaskan kolom performa **dan** efisiensi.
+3. Buka `results/figures/topomap_contoh_ASD.png` dan `gradcam_contoh_ASD.png`.
+4. Jalankan `streamlit run app.py` — pilih epoch, tunjukkan topomap, prediksi
+   ketiga model, Grad-CAM, lalu tombol "Hitung akurasi pada subset ini".
+5. Tutup dengan keterbatasan (bagian 5).
+
+## 4. Cara mengutip angka di skripsi
+
+- Tulis: "Berdasarkan `results/comparison.md` (run tanggal ..., seed 42), ..."
+- Selalu sertakan **mean ± std antar-fold**, bukan satu angka saja.
+- Sebutkan jumlah fold valid (`Fold valid` di tabel), terutama bila ada fold
+  satu kelas.
+- Jangan membulatkan berlebihan: 0.976 bukan "98% akurasi sempurna".
+
+## 5. Keterbatasan yang harus disebut (jujur)
+
+1. Koordinat 64 kanal di `src/channels.py` adalah **aproksimasi**; harus
+   disesuaikan dengan montase dataset asli.
+2. Data sintetis hanya untuk uji kode; hasilnya near-ceiling dan **tidak boleh**
+   dijadikan klaim ilmiah.
+3. Topomap dihitung dari bandpower per epoch (4 detik); perubahan sangat cepat
+   di bawah 4 detik tidak tertangkap.
+4. Jumlah subjek memengaruhi stabilitas GroupKFold; laporkan varians antar-fold.
+5. Grad-CAM hanya menjelaskan "di mana model melihat", bukan bukti kausalitas
+   neurologis.
+
+## 6. Checklist sebelum sidang
+
+- [ ] `python -m scripts.check_leakage` → "HASIL: AMAN"
+- [ ] `python run_all.py` selesai tanpa error dan `comparison.md` terbaru
+- [ ] Figur topomap & Grad-CAM ada di `results/figures/`
+- [ ] `streamlit run app.py` terbuka, tombol penilaian subset berfungsi
+- [ ] Cadangkan `results/` (screenshot tabel + grafik) untuk jaga-jaga
+- [ ] Siapkan tabel hasil asli (bukan sintetis) bila sudah punya dataset
