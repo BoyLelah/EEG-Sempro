@@ -360,8 +360,47 @@ def _mode_audit(path, args) -> int:
     else:
         print(f"SARAN: pakai --reject-uv {saran} "
               f"(mempertahankan ~95% epoch)")
-    print("       Atau --reject-uv 0 bila ingin semua epoch dipakai,")
-    print("       lalu tangani artefak di tahap analisis.")
+        print("       Atau --reject-uv 0 bila ingin semua epoch dipakai,")
+        print("       lalu tangani artefak di tahap analisis.")
+
+    # --- kesimpulan utama: hasil dengan pengaturan default sekarang ----
+    print()
+    print("-" * 66)
+    print("DENGAN PENGATURAN DEFAULT SEKARANG (yang akan dipakai pipeline):")
+    hp_ep = args.hp_epoch if args.hp_epoch else args.filter_low
+    print(f"  high-pass epoching : {hp_ep:g} Hz")
+    print(f"  ambang penolakan   : {args.reject_uv:g} uV")
+    try:
+        r = mne.io.read_raw(f, preload=True, verbose="ERROR")
+        r.pick(kanal)
+        nyq2 = r.info["sfreq"] / 2.0
+        if args.notch and args.notch < nyq2 * 0.98:
+            r.notch_filter(args.notch, verbose="ERROR")
+        r.filter(args.filter_low, args.filter_high, verbose="ERROR")
+        r.set_eeg_reference("average", verbose="ERROR")
+        if abs(r.info["sfreq"] - args.target_sfreq) > 1e-6:
+            r.resample(args.target_sfreq, verbose="ERROR")
+        if hp_ep > args.filter_low + 1e-6:
+            r.filter(hp_ep, args.filter_high, verbose="ERROR")
+        ev3 = mne.make_fixed_length_events(r, duration=args.epoch_seconds)
+        ep3 = mne.Epochs(r, ev3, tmin=0.0, tmax=tmax, baseline=None,
+                         reject=({"eeg": args.reject_uv * 1e-6}
+                                 if args.reject_uv else None),
+                         preload=True, verbose="ERROR")
+        lolos = len(ep3)
+        print(f"  epoch lolos        : {lolos}/{len(ev3)}")
+        if lolos == 0:
+            print("  -> MASIH 0. Coba --hp-epoch 4.0, atau naikkan")
+            print("     --reject-uv ke 200-250 bila artefaknya wajar.")
+        elif lolos < len(ev3) * 0.4:
+            print("  -> kurang dari 40%. Naikkan --hp-epoch ke 4.0,")
+            print("     atau --reject-uv ke 200-250 (jangan lebih tanpa alasan).")
+        else:
+            print("  -> cukup untuk analisis. Lanjut ke Langkah 3.")
+        del r, ep3
+    except Exception as e:  # noqa: BLE001
+        print(f"  (gagal menghitung: {e})")
+    print("-" * 66)
     print("=" * 66)
     return 0
 
