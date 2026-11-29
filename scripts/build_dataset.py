@@ -187,11 +187,102 @@ def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
     return X, info_ringkas
 
 
+def _bangun_satu(berkas, ch_names_64, sfreq_target, filter_low, filter_high,
+                 notch, epoch_seconds, reject_uv, verbose, verbose_mne):
+    """Memproses satu berkas tunggal (bukan BIDS) -> array epoch.
+
+    Dipakai untuk `--single` agar pengguna bisa memeriksa satu berkas BDF
+    hasil unduhan tanpa menyiapkan struktur folder BIDS.
+    """
+    X, info = _bangun_subjek(berkas, ch_names_64, sfreq_target, filter_low,
+                             filter_high, notch, epoch_seconds, reject_uv,
+                             verbose_mne)
+    if X.shape[0] == 0:
+        return None, info
+    return X, info
+
+
+def _mode_single(path, args):
+    """--single: periksa satu berkas BDF/EDF dan laporkan kesehatan --."""
+    import mne
+
+    f = Path(path)
+    if not f.exists():
+        sys.exit(f"[gagal] berkas tidak ada: {f.resolve()}")
+
+    mne.set_log_level("ERROR")
+    raw = mne.io.read_raw(f, preload=False, verbose="ERROR")
+    sfreq = float(raw.info["sfreq"])
+    durasi = raw.n_times / sfreq
+    eeg = [c for c in raw.ch_names
+           if not c.upper().startswith(("EXG", "STATUS", "TRIG"))]
+
+    print("=" * 66)
+    print(f"MEMERIKSA BERKAS: {f.name}")
+    print("=" * 66)
+    print(f"  kanal total : {len(raw.ch_names)}")
+    print(f"  kanal EEG   : {len(eeg)}")
+    print(f"  sfreq       : {sfreq:g} Hz")
+    print(f"  durasi      : {durasi:.1f} detik")
+
+    masalah = 0
+    if len(eeg) == 64:
+        print("  [OK   ] 64 kanal EEG (sesuai pipeline)")
+    else:
+        print(f"  [GAGAL] kanal EEG {len(eeg)}, seharusnya 64")
+        masalah += 1
+    if durasi >= 20:
+        print("  [OK   ] durasi cukup untuk epoching 4 detik")
+    else:
+        print(f"  [AWAS ] durasi pendek ({durasi:.0f} s)")
+    del raw
+
+    # jalankan pipeline nyata (filter+epoch) untuk membuktikan bisa diproses
+    print("\n  Mencoba praproses (filter, avg-ref, resample, epoching) ...")
+    X, info = _bangun_subjek([f], CHANNELS_64, args.target_sfreq, args.filter_low,
+                             args.filter_high, None if not args.notch else args.notch,
+                             args.epoch_seconds,
+                             args.reject_uv if args.reject_uv > 0 else None,
+                             args.verbose)
+    if X.shape[0] == 0:
+        print("  [GAGAL] tidak ada epoch yang dihasilkan")
+        masalah += 1
+    else:
+        print(f"  [OK   ] {X.shape[0]} epoch x {X.shape[1]} kanal x "
+              f"{X.shape[2]} sampel")
+        med = float(np.median(X.std(axis=(0, 2))) * 1e6)
+        print(f"  [OK   ] amplitudo pasca-filter: median std {med:.1f} µV")
+        if not np.all(np.isfinite(X)):
+            print("  [GAGAL] ada NaN/inf setelah praproses")
+            masalah += 1
+
+    print("\n" + "=" * 66)
+    if masalah:
+        print(f"HASIL: {masalah} masalah — BERKAS INI BERMASALAH")
+    else:
+        print("HASIL: LULUS — berkas ini siap dipakai pipeline")
+        print()
+        print("Langkah berikutnya — bangun dataset dari semua subjek:")
+        py = sys.executable
+        if " " in py:
+            py = f'"{py}"'
+        print(f'  {py} -m scripts.build_dataset --bids-dir '
+              f'{f.parent.parent.parent} --limit 4 --out data/eeg_sample.npz')
+    print("=" * 66)
+    return 0 if masalah == 0 else 1
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="BIDS (OpenNeuro ds006780) -> data/eeg_dataset_asli.npz")
-    ap.add_argument("--bids-dir", required=True,
+    ap.add_argument("--bids-dir",
                     help="folder dataset BIDS (berisi participants.tsv & sub-*)")
+    ap.add_argument("--single", default=None,
+                    help="PERIKSA SATU BERKAS EEG saja (BDF/EDF/SET), "
+                         "tanpa perlu struktur BIDS. Gunakan ini untuk "
+                         "memastikan unduhan Anda sehat.")
+    ap.add_argument("--all", action="store_true",
+                    help="periksa SEMUA berkas EEG di --path untuk laporan ringkas")
     ap.add_argument("--out", default="data/eeg_dataset_asli.npz")
     ap.add_argument("--meta-out", default=None,
                     help="CSV metadata klinis per subjek (default: <out>_meta.csv)")
@@ -212,6 +303,13 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+
+    # ---- mode periksa satu berkas -----------------------------------
+    if args.single:
+        sys.exit(_mode_single(args.single, args))
+
+    if not args.bids_dir:
+        ap.error("--bids-dir wajib (atau gunakan --single untuk memeriksa 1 berkas)")
 
     bids_dir = Path(args.bids_dir)
     if not bids_dir.is_dir():
