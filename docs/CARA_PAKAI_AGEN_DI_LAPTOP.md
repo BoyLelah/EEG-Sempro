@@ -25,7 +25,7 @@ Itu sebabnya berkas-berkas yang saya sebut **tidak muncul** di laptop Anda,
 meskipun sebenarnya sudah ada di GitHub.
 
 **Sudah saya perbaiki:** seluruh pekerjaan sudah digabung ke `main`.
-Sekarang `main` berisi 45 berkas, dan tombol **Code → Download ZIP** di halaman
+Sekarang `main` berisi 49 berkas, dan tombol **Code → Download ZIP** di halaman
 repo menghasilkan kode lengkap.
 
 **Yang perlu Anda lakukan:** unduh ulang repo (lihat bagian "Ambil kode
@@ -34,6 +34,11 @@ terbaru" di bawah). Folder lama boleh dihapus atau ditimpa.
 ---
 
 ## Cara 0 — Ambil kode terbaru (WAJIB, 2 menit)
+
+> **Muncul `fatal: not a git repository`?** Itu karena folder Anda hasil
+> ekstrak ZIP, bukan hasil `git clone`. Jangan pakai `git pull` dulu.
+> Ikuti **Opsi A** di bawah (paling cepat), atau **Opsi B** untuk mengubah
+> folder lama Anda menjadi repo git sungguhan sekali dan seterusnya.
 
 Pilih salah satu.
 
@@ -47,20 +52,39 @@ Pilih salah satu.
 
 Setelah itu `setup_env.bat` akan ada di dalamnya.
 
-### Opsi B: Kalau sudah pakai Git
+### Opsi B: Anda punya Git dan ingin `git pull` berfungsi seterusnya
+
+ZIP yang diekstrak **tidak punya folder `.git`**, jadi `git pull` akan gagal
+dengan pesan:
+
+```
+fatal: not a git repository (or any of the parent directories): .git
+```
+
+Satu kali saja, ubah folder lama Anda menjadi repo git sungguhan. Perintah di
+bawah **tidak menghapus** `data\raw\` (BDF hasil unduhan), `data\*.npz`, atau
+`.venv\` — ketiganya tidak dilacak Git.
 
 ```bat
-cd D:\Documents\Boy\SEMPRO\EEG-Sempro
+cd D:\EEG-Sempro
+git init
+git remote add origin https://github.com/BoyLelah/EEG-Sempro.git
+git fetch origin main
+git reset --hard origin/main
+git branch -M main
+git branch --set-upstream-to=origin/main main
+```
+
+Setelah itu `git pull` berfungsi normal untuk seterusnya:
+
+```bat
+cd D:\EEG-Sempro
 git pull
 ```
 
-Bila Git Anda masih menunjuk ke branch lama:
-
-```bat
-git fetch origin
-git checkout main
-git pull
-```
+**Bila `git init` melaporkan `fatal: not a git repository` juga**, berarti Git
+belum terpasang. Pasang dari **https://git-scm.com/download/win** (Next terus),
+tutup Command Prompt, buka lagi, lalu ulangi perintah di atas.
 
 ### Verifikasi
 
