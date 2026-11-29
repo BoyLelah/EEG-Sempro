@@ -191,8 +191,18 @@ menjadi `data/eeg_dataset_asli.npz`.
 | `--epoch-seconds` | `4.0` | samakan dengan `epoch_seconds` di config.yaml |
 | `--target-sfreq` | `128` | samakan dengan `sfreq` di config.yaml |
 | `--reject-uv` | `150` | naikkan bila terlalu banyak epoch terbuang pada data anak |
+| `--hp-epoch` | `3.0` | **high-pass khusus epoching.** Ini pengendali utama penolakan artefak. Turunkan ke 1–2 bila sinyal sangat bersih; 0 = matikan |
+| `--filter-low` | `0.5` | **jangan diubah.** high-pass sinyal broadband; dipakai menghitung pita delta 0,5–4 Hz |
 | `--max-epoch-per-subjek` | `0` (semua) | set 12–15 bila berkas terlalu besar atau waktu latih mepet |
 | `--limit` | `0` (semua) | **selalu pakai 4 dulu** untuk uji cepat |
+
+> **Mengapa dua nilai high-pass?** Epoching butuh sinyal yang sudah dibuang
+> drift-nya (3 Hz) supaya blink tidak menolak semua epoch. Bandpower butuh
+> pita delta 0,5–4 Hz yang hanya ada di sinyal broadband. Pada data uji,
+> power delta di sinyal 3 Hz **5.500x lebih kecil** daripada di sinyal
+> broadband — memakai satu sinyal untuk keduanya akan menghapus fitur delta.
+> Karena itu `.npz` menyimpan `X` (bersih, untuk EEGNet/CNN) dan
+> `X_bandpower` (broadband, untuk fitur baseline).
 
 Selain `.npz`, skrip menulis `<out>_meta.csv` berisi `ados_css`, `fsiq`, `age`,
 `sex`, `srs2_total_t` per subjek — ini bahan analisis severitas di Langkah 9.
