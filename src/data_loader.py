@@ -8,6 +8,10 @@ Format file yang diharapkan: .npz dengan isi:
                  validasi subject-independent
     sfreq      : (opsional) sampling rate dalam Hz
     ch_names   : (opsional) daftar nama kanal
+    X_bandpower: (opsional) sinyal broadband khusus untuk menghitung fitur
+                 bandpower. X boleh sudah difilter high-pass tinggi (3 Hz)
+                 agar artefak tertolak saat epoching, tetapi pita delta
+                 (0.5-4 Hz) hanya bisa dihitung dari sinyal aslinya.
 
 Lihat data/README.md untuk cara menyiapkan file ini dari data mentahmu.
 """
@@ -40,6 +44,13 @@ def load_dataset(path):
     sfreq = float(data["sfreq"]) if "sfreq" in data else None
     ch_names = list(data["ch_names"]) if "ch_names" in data else None
 
+    # Sinyal broadband utk fitur bandpower (lihat docstring).
+    X_bp = None
+    if "X_bandpower" in data:
+        X_bp = np.asarray(data["X_bandpower"], dtype=np.float32)
+        assert X_bp.shape == X.shape, \
+            f"X_bandpower {X_bp.shape} != X {X.shape}"
+
     assert X.shape[0] == y.shape[0] == subject_id.shape[0], \
         "Panjang X, y, dan subject_id tidak sama"
     assert set(np.unique(y)) <= {0, 1}, \
@@ -49,7 +60,11 @@ def load_dataset(path):
     print(f"  X: {X.shape} (epoch, kanal, waktu) | "
           f"subjek unik: {len(np.unique(subject_id))} | "
           f"ASD: {(y == 1).sum()} epoch, TD: {(y == 0).sum()} epoch")
+    if X_bp is not None:
+        print("  X_bandpower: ada — fitur bandpower dihitung dari sinyal "
+              "broadband (delta utuh)")
     return {
         "X": X, "y": y, "subject_id": subject_id,
         "sfreq": sfreq, "ch_names": ch_names,
+        "X_bandpower": X_bp,
     }

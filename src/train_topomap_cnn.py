@@ -30,7 +30,8 @@ def build_topomaps(data, cfg):
     """Sinyal mentah -> dataset topomap (N, n_bands, H, W)."""
     sfreq = data["sfreq"] or cfg["sfreq"]
     coords = get_coords(data["ch_names"])
-    log_bp, _ = preprocess(data["X"], sfreq, cfg)
+    X_bp = data.get("X_bandpower")
+    log_bp, _ = preprocess(X_bp if X_bp is not None else data["X"], sfreq, cfg)
     X_topo = topomap_dataset(log_bp, coords, size=cfg["topomap_size"],
                              method=cfg["topomap_method"])
     return X_topo
