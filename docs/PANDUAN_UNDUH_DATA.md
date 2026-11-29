@@ -180,23 +180,72 @@ dipakai dan Anda boleh lanjut.
 
 ---
 
-## A-6. Unduh semua data resting-state (± 1–3 GB, 10–40 menit)
+## A-6. Unduh data resting-state (pilih ukurannya dulu)
 
 Lakukan **hanya setelah** A-5 lulus.
 
+### Ukuran sebenarnya (sudah diukur, bukan perkiraan)
+
+Dataset ini **besar**. Satu berkas BDF = **7,08 MB** (63 detik rekaman).
+Tersedia **686 berkas BDF resting-state** dari **131 subjek**.
+
+| Perintah | Isi | Ukuran | Subjek ASD/TD |
+|---|---|---|---|
+| `--subset rest1` | run-01 saja | **0,95 GB** | 103 (2 subjek tanpa run-01) |
+| `--subset rest2` | run-01 & run-02 | **1,85 GB** | 103 |
+| `--subset rest3` | run-01 s/d run-03 | **2,70 GB** | 103 |
+| `--subset rest` | semua run (1–7) | **4,91 GB** | 103 |
+
+> Versi panduan sebelumnya menyebut "± 1–3 GB". Itu **salah** dan menyebabkan
+> disk penuh. Angka di tabel ini diambil dari metadata penyimpanan dataset.
+
+### Cek dulu: apa yang sudah terunduh?
+
 ```bash
-python -m scripts.download_dataset --subset rest
+python -m scripts.download_dataset --status
 ```
+
+Perintah ini **tidak mengunduh apa pun**. Ia melaporkan berapa subjek ASD/TD
+yang sudah lengkap, berapa run per subjek, dan apakah sudah cukup untuk
+melanjutkan. Jalankan ini dulu setiap kali unduhan terputus.
+
+### Unduh
+
+```bash
+python -m scripts.download_dataset --subset rest2
+```
+
+Skrip ini **memeriksa ruang disk lebih dulu** dan membatalkan sebelum mulai
+bila tidak cukup — jadi tidak lagi gagal di tengah setelah 8 jam.
 
 **Tips agar tidak terputus:**
 - **Windows:** biarkan jendela terminal terbuka; jangan tutup laptop.
-- **macOS:** jalankan `caffeinate -i python -m scripts.download_dataset --subset rest`
+- **macOS:** jalankan `caffeinate -i python -m scripts.download_dataset --subset rest2`
   agar Mac tidak tidur.
-- **Linux:** `nohup python -m scripts.download_dataset --subset rest > unduh.log 2>&1 &`
+- **Linux:** `nohup python -m scripts.download_dataset --subset rest2 > unduh.log 2>&1 &`
   lalu pantau dengan `tail -f unduh.log`.
 
-**Bila terputus di tengah jalan:** jalankan perintah yang sama lagi. Alat ini
-melewati berkas yang sudah lengkap, jadi tidak mengunduh ulang dari awal.
+### Bila terputus di tengah jalan
+
+1. Jalankan `--status` untuk melihat apa yang sudah ada.
+2. Jalankan perintah unduh yang sama lagi — berkas yang sudah lengkap
+   **dilewati**, tidak diunduh ulang.
+
+### Bila muncul `No space left on device` (Errno 28)
+
+Disk penuh. Berkas yang sudah terunduh **tidak hilang**. Pilih satu:
+
+- Kosongkan disk (mis. `D:\`), lalu ulangi perintah yang sama.
+- Pindahkan data ke disk lain:
+  ```bash
+  python -m scripts.download_dataset --subset rest2 --target-dir E:\EEG-data\ds006780
+  ```
+- Unduh lebih sedikit run: `--subset rest1` (0,95 GB).
+
+Cek sisa ruang disk di Windows:
+```bat
+wmic logicaldisk get deviceid,freespace,size
+```
 
 ---
 
