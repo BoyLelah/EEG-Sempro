@@ -9,9 +9,9 @@ proyeksi posisi elektroda standar.
 Proyeksi: azimuthal equidistant dari Cz.
     Cz = (0, 0) · tepi kepala = radius 1 · +y = depan (hidung) · +x = kanan
 
-Kanal yang tidak ada di BioSemi64:
-    FC7/FC8  -> titik tengah F7–FC5 dan F8–FC6
-    TP9/TP10 -> montase standard_1020 (posisi mastoid), disimetriskan
+Seluruh 64 kanal kini berasal langsung dari montase BioSemi64 MNE, termasuk
+P9, P10, Iz, dan AFz. Tidak ada lagi kanal aproksimasi (FC7/FC8/TP9/TP10
+sudah tidak dipakai).
 """
 
 import argparse
@@ -22,7 +22,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.channels import CHANNELS_64, COORDS_64  # noqa: E402
+from src.channels import CHANNELS_64  # noqa: E402
+
+# COORDS_64 diimpor malas: bila isinya belum sinkron dengan CHANNELS_64,
+# modul src.channels akan gagal di assert, sehingga regenerasi tidak mungkin
+# dijalankan. Impor hanya saat --check membutuhkannya.
+def _coords_lama():
+    from src.channels import COORDS_64
+    return COORDS_64
 
 
 def _proj(p, tmax):
@@ -47,24 +54,6 @@ def build_coords():
 
     out = {ch: _proj(p, tmax) for ch, p in pos.items()}
 
-    # FC7/FC8 tidak ada di BioSemi64 -> titik tengah dua tetangga terdekat
-    out["FC7"] = tuple(np.mean([out["F7"], out["FC5"]], axis=0))
-    out["FC8"] = tuple(np.mean([out["F8"], out["FC6"]], axis=0))
-
-    # TP9/TP10 -> mastoid, dari montase standard_1020 (deprecated -> colin27)
-    try:
-        m2 = mne.channels.make_standard_montage("colin27_1020")
-    except (ValueError, KeyError):
-        import warnings
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", FutureWarning)
-            m2 = mne.channels.make_standard_montage("standard_1020")
-    p2 = m2.get_positions()["ch_pos"]
-    a = _proj(p2["TP9"], tmax)
-    b = _proj(p2["TP10"], tmax)
-    out["TP9"] = (-abs((a[0] - b[0]) / 2), (a[1] + b[1]) / 2)
-    out["TP10"] = (abs((a[0] - b[0]) / 2), (a[1] + b[1]) / 2)
-
     return {ch: out[ch] for ch in CHANNELS_64}
 
 
@@ -87,7 +76,7 @@ def main():
     beda = []
     for ch in CHANNELS_64:
         baru = np.asarray(coords[ch])
-        lama = np.asarray(COORDS_64[ch])
+        lama = np.asarray(_coords_lama()[ch])
         d = float(np.abs(baru - lama).max())
         if d > a.tol:
             beda.append((ch, lama, baru, d))
