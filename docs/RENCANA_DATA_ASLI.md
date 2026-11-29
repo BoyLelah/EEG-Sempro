@@ -5,6 +5,12 @@
 > Jangan lompat langkah: Langkah 0–1 adalah gerbang yang menentukan apakah
 > sisanya layak dikerjakan.
 
+> **Konvensi perintah di dokumen ini.** Perintah ditulis untuk **macOS/Linux**
+> (`.venv/bin/python`). Di **Windows**, ganti dengan salah satu:
+> - cara termudah: `run.bat` di depan perintah, mis.
+>   `run.bat -m scripts.build_dataset --bids-dir ...`
+> - atau setelah `.venv\Scripts\activate`: `python -m scripts.build_dataset ...`
+
 **Status awal:** pipeline selesai dan terverifikasi, tetapi seluruh angka Bab 4
 masih dari `data/eeg_dataset.npz` sintetis (20 subjek). Belum ada pemuat dataset
 asli (`BIDS/EDF → npz` belum ditulis — lihat Lampiran Bab 3, butir 1).
@@ -156,17 +162,21 @@ kanal di garis tengah — lebih baik daripada daftar aproksimasi sebelumnya.
 > dan diperbaiki saat uji ini (deteksi `.fif`, grup `ASD SIBLING` tidak terbuang,
 > dan epoching menghasilkan 513 sampel alih-alih 512).
 
+**Windows** (tanpa perlu activate):
+```bat
+run.bat -m scripts.build_dataset --bids-dir data\raw\ds006780 --limit 4 --out data\eeg_sample.npz
+run.bat -m scripts.check_dataset --path data\eeg_sample.npz
+```
+
+**macOS / Linux:**
 ```bash
-# Uji cepat 4 subjek dulu (wajib! jangan langsung penuh)
 .venv/bin/python -m scripts.build_dataset \
     --bids-dir data/raw/ds006780 --limit 4 --out data/eeg_sample.npz
 .venv/bin/python -m scripts.check_dataset --path data/eeg_sample.npz
-
-# Bangun penuh setelah uji cepat bersih
-.venv/bin/python -m scripts.build_dataset \
-    --bids-dir data/raw/ds006780 --out data/eeg_dataset_asli.npz
-.venv/bin/python -m scripts.check_dataset --path data/eeg_dataset_asli.npz
 ```
+
+Setelah uji cepat bersih, ulangi tanpa `--limit 4` dan ganti nama keluarannya
+menjadi `data/eeg_dataset_asli.npz`.
 
 **Opsi penting `build_dataset`:**
 
