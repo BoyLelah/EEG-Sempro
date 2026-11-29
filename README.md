@@ -14,8 +14,17 @@
 > python -m scripts.download_dataset --subset test
 > ```
 > **Catatan:** perintah `python -m ...` di atas hanya benar **setelah** venv
-> aktif (ada `(.venv)` di prompt). Bila tidak ingin mengaktifkan venv, pakai
-> `.venv\Scripts\python -m ...` — jalur lengkap, selalu bekerja.
+> aktif. Bila tidak ingin mengaktifkan venv, pakai `.venv\Scripts\python -m ...`
+> — jalur lengkap, selalu bekerja.
+>
+> **Periksa kesehatan lingkungan kapan saja:**
+> ```
+> .venv\Scripts\python -m scripts.doctor
+> ```
+> Perintah ini menunjukkan Python mana yang dipakai, apakah `.venv` benar-benar
+> aktif, dan paket apa yang terpasang. Bila output menyebut Python lain
+> (mis. `C:\laragon\...`), venv Anda tidak dipakai — lihat
+> [`docs/PANDUAN_SETUP_PYTHON.md`](docs/PANDUAN_SETUP_PYTHON.md).
 
 Skripsi: mengubah sinyal EEG 64 kanal menjadi **citra topomap multi-frekuensi
 (2D)**, lalu mengklasifikasikannya dengan **CNN ringan**, dengan validasi

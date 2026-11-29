@@ -162,21 +162,24 @@ def main():
         print("         Periksa pola --include atau coba langkah manual di dokumen.")
 
     print()
+    win = sys.platform.startswith("win")
+    py = sys.executable
+    if " " in py:
+        py = f'"{py}"'
+
     if args.subset == "test":
-        print("Langkah berikutnya — buka berkas yang baru diunduh:")
-        print(f"""  python - <<'EOF'
-import mne, glob
-f = glob.glob("{target}/**/*Restingstate*_eeg.bdf", recursive=True)[0]
-raw = mne.io.read_raw_bdf(f, preload=True)
-print("kanal :", len(raw.ch_names))
-print("sfreq :", raw.info["sfreq"], "Hz")
-print("durasi:", round(raw.n_times / raw.info["sfreq"], 1), "detik")
-EOF""")
+        print("Langkah berikutnya — periksa berkas yang baru diunduh.")
+        print("Jalankan perintah ini (sudah disesuaikan dengan OS Anda):")
+        print()
+        print(f'  {py} -m scripts.inspect_bdf')
+        print()
+        print("(Bila scripts/inspect_bdf.py belum ada, perbarui repo Anda.)")
     else:
-        print("Langkah berikutnya — bangun dataset .npz:")
-        print(f"  python -m scripts.build_dataset --bids-dir {target} --limit 4 \\")
-        print("      --out data/eeg_sample.npz")
-        print(f"  python -m scripts.check_dataset --path data/eeg_sample.npz")
+        print("Langkah berikutnya — bangun dataset .npz (uji 4 subjek dulu):")
+        print()
+        print(f'  {py} -m scripts.build_dataset --bids-dir {target} --limit 4 '
+              f'--out data/eeg_sample.npz')
+        print(f'  {py} -m scripts.check_dataset --path data/eeg_sample.npz')
 
 
 if __name__ == "__main__":

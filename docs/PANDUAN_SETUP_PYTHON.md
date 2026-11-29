@@ -148,6 +148,81 @@ Berhasil bila muncul `OK 2.x.x 2.x.x 1.x.x`.
 
 ---
 
+# Gejala khusus: paket "hilang" padahal sudah dipasang
+
+Ini yang terjadi bila venv Anda **tidak benar-benar dipakai**. Cirinya:
+
+```
+(.venv) D:\EEG-Sempro>python -m scripts.download_dataset --subset test
+  perintah:
+    C:\laragon\bin\python\python-3.13\python.exe -m openneuro ...
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+Perhatikan: Python yang dipakai adalah **`C:\laragon\...`**, bukan
+`D:\EEG-Sempro\.venv\Scripts\python.exe`. Artinya venv tidak berfungsi —
+`python` di PATH menunjuk ke instalasi lain (Laragon, Anaconda, atau Python
+toko Windows).
+
+**Akibatnya:** paket yang Anda pasang dengan `pip install` masuk ke Python
+Laragon, bukan ke `.venv`. Bisa jadi "berhasil" tetapi tidak terlihat, atau
+sebaliknya.
+
+## Cara memastikan
+
+Jalankan perintah diagnosa:
+
+```bat
+python -m scripts.doctor
+```
+
+Bila muncul **`[GAGAL] berjalan pada Python GLOBAL (bukan .venv proyek)`**,
+lanjutkan ke perbaikan di bawah.
+
+## Perbaikan (pilih satu — cara 1 paling pasti)
+
+### Cara 1: pakai jalur lengkap Python venv (selalu bekerja)
+
+```bat
+.venv\Scripts\python -m scripts.doctor
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m scripts.download_dataset --subset test
+```
+
+Tidak peduli apa yang ada di PATH — perintah ini menyebut Python venv secara
+eksplisit, jadi **tidak mungkin salah**.
+
+### Cara 2: perbaiki `activate` agar benar-benar bekerja
+
+1. Tutup Command Prompt, buka lagi
+2. Masuk ke folder proyek: `cd /d D:\EEG-Sempro`
+3. Jalankan: `.venv\Scripts\activate`
+4. **Verifikasi** (jangan dilewati):
+   ```bat
+   where python
+   ```
+   Baris **pertama** harus:
+   ```
+   D:\EEG-Sempro\.venv\Scripts\python.exe
+   ```
+   Bila yang muncul `C:\laragon\...`, activate tidak bekerja.
+
+5. Bila `where python` masih salah, **buat ulang venv**:
+   ```bat
+   rmdir /s /q .venv
+   python -m venv .venv
+   .venv\Scripts\activate
+   where python
+   pip install -r requirements.txt
+   ```
+
+### Cara 3: keluarkan Laragon/Python lain dari PATH
+
+Bila Laragon selalu menang, itu karena `C:\laragon\bin\python\...` berada
+lebih awal di PATH. Cara aman: gunakan **Cara 1** dan abaikan PATH.
+
+---
+
 # Kalau gagal — cari gejalanya
 
 | Pesan galat | Artinya | Tindakan |
@@ -160,6 +235,7 @@ Berhasil bila muncul `OK 2.x.x 2.x.x 1.x.x`.
 | `No space left on device` | Disk penuh | Perlu ≥ 8 GB ruang kosong |
 | Proses berhenti di tengah | Koneksi terputus | Jalankan `setup_env.bat` lagi — skrip melanjutkan, tidak mengulang dari nol |
 | `Access is denied` saat buat `.venv` | Folder dilindungi | Klik kanan Command Prompt → **Run as administrator**, atau pindahkan proyek ke folder lain (mis. `D:\EEG-Sempro`) |
+| Paket "hilang" padahal sudah dipasang; output menyebut `C:\laragon\...` | venv tidak dipakai, `python` menunjuk Python lain | Lihat bagian **"Gejala khusus: paket hilang"** di atas. Paling cepat: `.venv\Scripts\python -m ...` |
 
 ---
 
