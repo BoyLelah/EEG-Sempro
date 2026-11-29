@@ -1,0 +1,22 @@
+# Dependensi utama
+numpy
+scipy
+scikit-learn
+matplotlib
+pandas
+pyyaml
+
+# Deep learning (EEGNet & Lightweight CNN)
+torch
+
+# Model klasik opsional (fallback ke SVM bila tidak ada)
+lightgbm
+
+# Dataset asli (OpenNeuro / BIDS) — dipakai scripts/build_dataset.py
+mne
+openneuro-py
+
+# Aplikasi demo sidang
+streamlit
+reportlab
+pillow

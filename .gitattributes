@@ -1,0 +1,4 @@
+# Berkas .bat WAJIB memakai CRLF agar Windows tidak salah membaca baris baru.
+*.bat text eol=crlf
+# Skrip shell WAJIB LF
+*.sh  text eol=lf

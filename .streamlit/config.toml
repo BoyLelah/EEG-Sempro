@@ -1,0 +1,15 @@
+[server]
+# Bind ke semua antarmuka agar bisa diakses dari preview/container.
+address = "0.0.0.0"
+port = 8501
+# Preview berjalan di domain proxy, bukan localhost.
+enableCORS = false
+enableXsrfProtection = false
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#4C72B0"
