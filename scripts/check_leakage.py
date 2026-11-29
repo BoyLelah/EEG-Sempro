@@ -24,9 +24,9 @@ from src.data_loader import load_dataset
 from src.utils import split_internal_val
 
 
-def main():
+def main(path=None):
     cfg = load_config()
-    data = load_dataset(cfg["data_path"])
+    data = load_dataset(path or cfg["data_path"])
     y, groups = data["y"], data["subject_id"]
     problems = []
 
