@@ -167,21 +167,38 @@ kanal di garis tengah — lebih baik daripada daftar aproksimasi sebelumnya.
 > dan diperbaiki saat uji ini (deteksi `.fif`, grup `ASD SIBLING` tidak terbuang,
 > dan epoching menghasilkan 513 sampel alih-alih 512).
 
-**Windows** (venv tidak perlu aktif):
+**Langkah A — uji 4 subjek dulu** (Windows, venv tidak perlu aktif):
 ```bat
 .venv\Scripts\python -m scripts.build_dataset --bids-dir data\raw\ds006780 --limit 4 --out data\eeg_sample.npz
 .venv\Scripts\python -m scripts.check_dataset --path data\eeg_sample.npz
 ```
 
-**macOS / Linux:**
-```bash
-.venv/bin/python -m scripts.build_dataset \
-    --bids-dir data/raw/ds006780 --limit 4 --out data/eeg_sample.npz
-.venv/bin/python -m scripts.check_dataset --path data/eeg_sample.npz
+**Langkah B — semua subjek** (10–40 menit):
+```bat
+.venv\Scripts\python -m scripts.build_dataset --bids-dir data\raw\ds006780 --out data\eeg_dataset_asli.npz
+.venv\Scripts\python -m scripts.check_dataset --path data\eeg_dataset_asli.npz
 ```
 
-Setelah uji cepat bersih, ulangi tanpa `--limit 4` dan ganti nama keluarannya
-menjadi `data/eeg_dataset_asli.npz`.
+**Langkah C — latih pada data asli** (2–3 jam tanpa GPU):
+```bat
+.venv\Scripts\python run_all.py --data data\eeg_dataset_asli.npz
+```
+
+**macOS / Linux:** sama, ganti `.venv\Scripts\python` dengan `.venv/bin/python`
+dan `\` dengan `/`.
+
+### Bila Langkah A melaporkan `0 epoch`
+
+Jalankan audit pada satu berkas — ia membandingkan high-pass 1/2/3/4 Hz dan
+langsung menyimpulkan berapa epoch yang lolos dengan pengaturan sekarang:
+
+```bat
+.venv\Scripts\python -m scripts.build_dataset --single data\raw\ds006780\sub-1501\eeg\sub-1501_task-Restingstate_run-01_eeg.bdf --audit
+```
+
+Baca baris terakhirnya (`epoch lolos: X/Y`). Bila perlu, tambahkan
+`--hp-epoch 4.0` atau longgarkan `--reject-uv` ke `200`–`250`; jangan lebih
+tanpa alasan yang bisa dipertanggungjawabkan di Bab 4.
 
 **Opsi penting `build_dataset`:**
 
