@@ -10,10 +10,11 @@ figures_dir: results/figures
 
 # --- Sinyal ---
 sfreq: 128                        # sampling rate (Hz), timpa dari file npz bila ada
-filter_low: 0.5                   # bandpass bawah (Hz)
-# CATATAN data asli: 0.5 Hz terlalu rendah -- drift lambat mendominasi
-# amplitudo dan membuat semua epoch ditolak. Untuk ds006780 (anak, banyak
-# blink) gunakan >=3.0 Hz. Lihat scripts/build_dataset.py --denoise agresif.
+filter_low: 0.5                   # bandpass bawah (Hz) -- broadband, wajib
+                                  # <=0.5 agar pita delta 0.5-4 Hz terukur.
+                                  # Penolakan artefak TIDAK dilakukan dengan
+                                  # menaikkan nilai ini, melainkan lewat
+                                  # --hp-epoch (lihat scripts/build_dataset.py)
 filter_high: 45.0                 # bandpass atas (Hz)
 epoch_seconds: 4.0                # panjang epoch untuk EEGNet (detik)
 

@@ -122,13 +122,15 @@ def _daftar_berkas_eeg(bids_dir: Path, pid: str, task: str) -> list[Path]:
 def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
                    sfreq_target: float, filter_low: float, filter_high: float,
                    notch: float | None, epoch_seconds: float,
-                   reject_uv: float | None, verbose: bool) -> tuple[np.ndarray, dict]:
+                   reject_uv: float | None, verbose: bool,
+                   hp_epoch: float | None = None) -> tuple[np.ndarray, dict]:
     """Proses semua run satu subjek -> array epoch (n_epoch, 64, n_times)."""
     import mne
 
     mne.set_log_level("ERROR" if not verbose else "INFO")
 
     segmen = []
+    segmen_lebar = []
     for p in berkas:
         try:
             raw = mne.io.read_raw(p, preload=True)
@@ -154,6 +156,9 @@ def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
             raw.notch_filter(notch, verbose="ERROR")
 
         # --- 3. bandpass ---
+        # Broadband dulu (filter_low, mis. 0.5 Hz) supaya pita delta pada
+        # bandpower tetap utuh. Versi high-pass tinggi (hp_epoch) diturunkan
+        # setelah resample, hanya untuk epoching/EEGNet.
         raw.filter(filter_low, filter_high, verbose="ERROR")
 
         # --- 4. average reference ---
@@ -163,7 +168,13 @@ def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
         if abs(raw.info["sfreq"] - sfreq_target) > 1e-6:
             raw.resample(sfreq_target, verbose="ERROR")
 
+        # --- 5b. broadband utk bandpower + versi epoching yg lebih bersih ---
+        _lebar = None
+        if hp_epoch and hp_epoch > filter_low + 1e-6:
+            _lebar = raw.copy()
+            raw.filter(hp_epoch, filter_high, verbose="ERROR")
         segmen.append(raw)
+        segmen_lebar.append(_lebar)
 
     if not segmen:
         return np.empty((0, 64, 0), np.float32), {}
@@ -171,8 +182,12 @@ def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
     # --- 6. gabung semua run sekaligus (anneling) ---
     if len(segmen) == 1:
         raw = segmen[0]
+        raw_lebar = segmen_lebar[0]
     else:
         raw = mne.concatenate_raws(segmen, verbose="ERROR")
+        lebar = [r for r in segmen_lebar if r is not None]
+        raw_lebar = (mne.concatenate_raws(lebar, verbose="ERROR")
+                     if lebar else None)
 
     # --- 7. penyelarasan nama kanal dengan urutan mengajar di kode ---
     # Dataset BIDS ini punya tepat 64 kanal BioSemi; urutannya berbeda dari
@@ -184,6 +199,8 @@ def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
               f"{'...' if len(hilang) > 6 else ''}")
         return np.empty((0, 64, 0), np.float32), {}
     raw.reorder_channels(ch_names_64)
+    if raw_lebar is not None:
+        raw_lebar.reorder_channels(ch_names_64)
 
     # --- 8. epoching ---
     info_ringkas = {
@@ -208,22 +225,36 @@ def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
         print(f"    [awas] bentuk epoch {X.shape[2]} sampel, diharapkan {n_times}")
     info_ringkas["n_epoch_kotor"] = int(len(events))
     info_ringkas["n_epoch_bersih"] = int(X.shape[0])
-    return X, info_ringkas
+
+    # --- 9. bandpower dari sinyal BROADBAND (pita delta tetap utuh) -------
+    # Epoch di atas memakai high-pass tinggi agar artefak tertolak; bandpower
+    # butuh delta 0,5-4 Hz, jadi dihitung dari segmen yang belum dinaikkan
+    # high-pass-nya, memakai sampel waktu yang sama.
+    if raw_lebar is not None and X.shape[0] > 0:
+        ep_lebar = mne.Epochs(raw_lebar, events[epochs.selection], tmin=0.0,
+                              tmax=tmax, baseline=None, reject=None,
+                              preload=True, verbose="ERROR")
+        X_lebar = ep_lebar.get_data().astype(np.float32)
+        if X_lebar.shape[0] == X.shape[0]:
+            return X, info_ringkas, X_lebar
+    return X, info_ringkas, X
 
 
 def _bangun_satu(berkas, ch_names_64, sfreq_target, filter_low, filter_high,
-                 notch, epoch_seconds, reject_uv, verbose, verbose_mne):
+                 notch, epoch_seconds, reject_uv, verbose, verbose_mne,
+                 hp_epoch=None):
     """Memproses satu berkas tunggal (bukan BIDS) -> array epoch.
 
     Dipakai untuk `--single` agar pengguna bisa memeriksa satu berkas BDF
     hasil unduhan tanpa menyiapkan struktur folder BIDS.
     """
-    X, info = _bangun_subjek(berkas, ch_names_64, sfreq_target, filter_low,
-                             filter_high, notch, epoch_seconds, reject_uv,
-                             verbose_mne)
+    X, info, X_lebar = _bangun_subjek(berkas, ch_names_64, sfreq_target,
+                                      filter_low, filter_high, notch,
+                                      epoch_seconds, reject_uv, verbose_mne,
+                                      hp_epoch=hp_epoch)
     if X.shape[0] == 0:
-        return None, info
-    return X, info
+        return None, info, None
+    return X, info, X_lebar
 
 
 def _mode_audit(path, args) -> int:
@@ -433,11 +464,12 @@ def _mode_single(path, args):
 
     # jalankan pipeline nyata (filter+epoch) untuk membuktikan bisa diproses
     print("\n  Mencoba praproses (filter, avg-ref, resample, epoching) ...")
-    X, info = _bangun_subjek([f], CHANNELS_64, args.target_sfreq, args.filter_low,
-                             args.filter_high, None if not args.notch else args.notch,
-                             args.epoch_seconds,
-                             args.reject_uv if args.reject_uv > 0 else None,
-                             args.verbose)
+    X, info, _ = _bangun_subjek([f], CHANNELS_64, args.target_sfreq,
+                                args.filter_low, args.filter_high,
+                                None if not args.notch else args.notch,
+                                args.epoch_seconds,
+                                args.reject_uv if args.reject_uv > 0 else None,
+                                args.verbose, hp_epoch=args.hp_epoch)
     if X.shape[0] == 0:
         print("  [GAGAL] tidak ada epoch yang dihasilkan")
         _diagnosa_epoch_penuh(f, args)
@@ -485,11 +517,12 @@ def main():
                     help="nama task di nama berkas (default: Restingstate)")
     ap.add_argument("--epoch-seconds", type=float, default=4.0)
     ap.add_argument("--target-sfreq", type=float, default=128.0)
-    ap.add_argument("--filter-low", type=float, default=1.0,
-                    help="high-pass (Hz). Default 1.0 = standar EEG istirahat. "
-                         "Dinaikkan dari 0.5 karena drift lambat pada data asli "
-                         "mendominasi amplitudo dan menolak semua epoch. "
-                         "Pakai 3.0 bila artefak frontal masih besar.")
+    ap.add_argument("--filter-low", type=float, default=0.5,
+                    help="high-pass sinyal broadband (Hz), default 0.5. "
+                         "JANGAN dinaikkan: pita delta 0.5-4 Hz dipakai "
+                         "sebagai fitur, jadi menaikkan nilai ini menghapus "
+                         "fitur tersebut. Untuk menolak artefak pakai "
+                         "--hp-epoch.")
     ap.add_argument("--filter-high", type=float, default=45.0)
     ap.add_argument("--notch", type=float, default=60.0,
                     help="frekuensi notch (Hz); dataset ini 60 Hz. 0 = matikan")
@@ -497,6 +530,12 @@ def main():
                     help="tolak epoch dengan amplitudo peak-to-peak > ini (µV); "
                          "0 = matikan. Untuk EEG anak asli, 150 terlalu ketat: "
                          "coba 250-400 atau --audit dulu untuk melihat datanya")
+    ap.add_argument("--hp-epoch", type=float, default=3.0,
+                    help="high-pass KHUSUS untuk epoching/EEGNet (Hz), default 3.0. "
+                         "Bandpower tetap dihitung dari sinyal broadband "
+                         "(0.5 Hz) sehingga pita delta tidak hilang. "
+                         "Pakai 1.0 bila artefak sedikit, 0 = matikan "
+                         "(epoch & bandpower dari sinyal yang sama).")
     ap.add_argument("--denoise", choices=["none", "standard", "agresif"],
                     default="standard",
                     help="standard: high-pass sesuai --filter-low + notch 60 Hz. "
@@ -514,10 +553,16 @@ def main():
     args = ap.parse_args()
 
     # ---- terapkan mode denoise SEBELUM mode apa pun ------------------
-    if args.denoise == "agresif" and args.filter_low < 3.0:
-        print(f"[denoise] high-pass dinaikkan {args.filter_low:g} -> 3.0 Hz "
-              f"(mode agresif)")
-        args.filter_low = 3.0
+    if args.hp_epoch and args.hp_epoch <= 0:
+        args.hp_epoch = None
+
+    if args.denoise == "agresif":
+        # Hanya mengubah high-pass EPOCHING. filter_low tetap broadband
+        # (0.5 Hz) agar pita delta pada bandpower tidak ikut terhapus.
+        if args.hp_epoch is None or args.hp_epoch < 3.0:
+            args.hp_epoch = 3.0
+        print("[denoise] mode agresif: epoching high-pass 3.0 Hz "
+              "(bandpower tetap broadband 0.5 Hz)")
 
     # ---- mode audit amplitudo ---------------------------------------
     if args.audit:
@@ -550,6 +595,7 @@ def main():
     notch = args.notch if args.notch and args.notch > 0 else None
 
     semua_X, semua_y, semua_sid, semua_meta = [], [], [], []
+    semua_X_lebar = []
     gagal = []
 
     for i, (pid, label) in enumerate(subjek, 1):
@@ -561,9 +607,10 @@ def main():
 
         print(f"[{i}/{len(subjek)}] {pid} ({'ASD' if label else 'TD'}): "
               f"{len(berkas)} run", end="", flush=True)
-        X, info = _bangun_subjek(
+        X, info, X_lebar = _bangun_subjek(
             berkas, CHANNELS_64, args.target_sfreq, args.filter_low,
-            args.filter_high, notch, args.epoch_seconds, reject_uv, args.verbose)
+            args.filter_high, notch, args.epoch_seconds, reject_uv,
+            args.verbose, hp_epoch=args.hp_epoch)
 
         if X.shape[0] == 0:
             print(" -> 0 epoch, dilewati")
@@ -572,10 +619,13 @@ def main():
 
         # batasi epoch per subjek secara acak berimbang
         if args.max_epoch_per_subjek and X.shape[0] > args.max_epoch_per_subjek:
-            idx = rng.choice(X.shape[0], args.max_epoch_per_subjek, replace=False)
-            X = X[np.sort(idx)]
+            idx = np.sort(rng.choice(X.shape[0], args.max_epoch_per_subjek,
+                                     replace=False))
+            X = X[idx]
+            X_lebar = X_lebar[idx]
 
         semua_X.append(X)
+        semua_X_lebar.append(X_lebar)
         semua_y.append(np.full(X.shape[0], label, np.int64))
         semua_sid.append(np.full(X.shape[0], pid, dtype=object))
         row = parts[pid]
@@ -601,6 +651,7 @@ def main():
         sys.exit("[gagal] tidak ada subjek yang berhasil diproses")
 
     X = np.concatenate(semua_X, axis=0)
+    X_lebar = np.concatenate(semua_X_lebar, axis=0)
     y = np.concatenate(semua_y)
     sid = np.concatenate(semua_sid)
 
@@ -612,11 +663,14 @@ def main():
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(
-        out, X=X, y=y, subject_id=sid,
-        sfreq=np.float32(args.target_sfreq),
-        ch_names=np.array(CHANNELS_64),
-    )
+    simpan = dict(X=X, y=y, subject_id=sid,
+                  sfreq=np.float32(args.target_sfreq),
+                  ch_names=np.array(CHANNELS_64))
+    # Sinyal broadband utk bandpower: X sudah difilter high-pass 3 Hz utk
+    # epoching, sedangkan pita delta (0.5-4 Hz) butuh sinyal aslinya.
+    if np.any(np.abs(X_lebar - X) > 0):
+        simpan["X_bandpower"] = X_lebar
+    np.savez_compressed(out, **simpan)
 
     meta_out = Path(args.meta_out) if args.meta_out else out.with_name(out.stem + "_meta.csv")
     with open(meta_out, "w", newline="", encoding="utf-8") as fh:
@@ -634,6 +688,8 @@ def main():
     print("SELESAI")
     print("=" * 62)
     print(f"  X            : {X.shape}  ({X.dtype})")
+    if "X_bandpower" in simpan:
+        print("  X_bandpower  : sinyal broadband (0.5 Hz) utk fitur bandpower")
     print(f"  subjek       : {n_asd + n_td}  (ASD {n_asd} | TD {n_td})")
     print(f"  epoch        : {len(y)}  (ASD {(y == 1).sum()} | TD {(y == 0).sum()})")
     print(f"  epoch/subjek : min {ep_per_sub.min()}, median "

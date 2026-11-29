@@ -61,7 +61,12 @@ def run(cfg=None, data=None):
     cfg = cfg or load_config()
     data = data or load_dataset(cfg["data_path"])
     sfreq = data["sfreq"] or cfg["sfreq"]
-    X_raw, y, groups = data["X"], data["y"], data["subject_id"]
+    X_raw = data.get("X_bandpower")
+    if X_raw is None:
+        X_raw = data["X"]
+    else:
+        print("[info] memakai X_bandpower (broadband) untuk fitur bandpower")
+    y, groups = data["y"], data["subject_id"]
 
     print("\n=== Baseline 1: fitur bandpower + model klasik ===")
     log_bp, rel_bp = preprocess(X_raw, sfreq, cfg)
