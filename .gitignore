@@ -4,5 +4,8 @@ __pycache__/
 results/*
 !results/.gitkeep
 data/*.npz
+data/raw/
+data/sample/
+data/*_meta.csv
 .streamlit/*
 !.streamlit/config.toml

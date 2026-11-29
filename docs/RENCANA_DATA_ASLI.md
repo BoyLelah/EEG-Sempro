@@ -40,32 +40,33 @@ asli (`BIDS/EDF → npz` belum ditulis — lihat Lampiran Bab 3, butir 1).
 Tujuannya membuktikan tiga hal sebelum berinvestasi berjam-jam: berkasnya bisa
 diunduh, MNE bisa membacanya, dan sinyalnya tidak rusak.
 
+> **Panduan langkah-demi-langkah yang sangat detail (dengan tangkapan layar
+> verbal, penanganan galat, dan cara manual lewat browser) ada di
+> [`docs/PANDUAN_UNDUH_DATA.md`](PANDUAN_UNDUH_DATA.md).** Mulai dari situ bila
+> Anda belum pernah mengunduh dari OpenNeuro.
+
 ```bash
-# 0a. Unduh SATU berkas uji (7 MB)
-mkdir -p data/raw_test
-# buka di browser:
-# https://openneuro.org/datasets/ds006780/versions/1.0.0
-#   → Files → sub-1501 → eeg → sub-1501_task-Restingstate_run-01_eeg.bdf
-#   → tombol Download
-# letakkan hasilnya di data/raw_test/
+# 0a. Unduh satu subjek uji (± 10 MB) — skrip sudah menyusun polanya
+pip install openneuro-py                       # sekali saja
+python -m scripts.download_dataset --subset test
 
 # 0b. Baca dengan MNE dan periksa
 .venv/bin/python - <<'EOF'
-import mne
-f = "data/raw_test/sub-1501_task-Restingstate_run-01_eeg.bdf"
+import mne, glob
+f = sorted(glob.glob("data/raw/ds006780/**/*Restingstate*_eeg.bdf", recursive=True))[0]
 raw = mne.io.read_raw_bdf(f, preload=True)
 print("kanal :", len(raw.ch_names))
 print("sfreq :", raw.info["sfreq"], "Hz")
 print("durasi:", round(raw.n_times / raw.info["sfreq"], 1), "detik")
-print("nama  :", raw.ch_names[:5], "...", raw.ch_names[-3:])
-eeg = raw.copy().pick("eeg")
-print("std antar kanal (µV):", (eeg.get_data()*1e6).std().round(1))
-eeg.plot_psd(fmax=50)
+print("kanal EEG:", len(raw.copy().pick("eeg").ch_names))
 EOF
 ```
 
-**Kriteria selesai:** 73 kanal terbaca, sfreq 512 Hz, durasi ± 60 detik, amplitudo
-wajar (std puluhan µV, bukan nol dan bukan ribuan).
+Keluaran yang diharapkan: **73 kanal** total, **512 Hz**, **64 kanal EEG**,
+durasi ± 60 detik.
+
+**Kriteria selesai:** 73 kanal total terbaca (64 EEG + 8 EXG + Status),
+sfreq 512 Hz, durasi ± 60 detik, dan `pick("eeg")` menyisakan tepat 64 kanal.
 
 **Jika gagal:** jangan lanjut. Coba ekspor lewat antarmuka OpenNeuro, atau pakai
 `openneuro-py`. Laporkan sebelum meneruskan.
