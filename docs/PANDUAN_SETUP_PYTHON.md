@@ -1,5 +1,12 @@
 # Panduan Setup Python — Mengatasi "The system cannot find the path specified"
 
+> **PENTING — baca ini dulu.** Bila `setup_env.bat` **tidak ada** di folder
+> Anda, penyebabnya bukan setup Python, melainkan: branch `main` di GitHub
+> hanya berisi `README.md`, sedangkan seluruh kode ada di branch lain. Ini
+> **sudah diperbaiki** — `main` sekarang berisi seluruh 45 berkas. Unduh ulang
+> lewat **Code → Download ZIP** di https://github.com/BoyLelah/EEG-Sempro
+> (pastikan label branch berbunyi `main`), lalu kembali ke sini.
+
 ## Kenapa ini terjadi
 
 Anda menjalankan:
