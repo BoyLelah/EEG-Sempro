@@ -50,6 +50,12 @@ Harus muncul `README.md`, `app.py`, `src`, `scripts`. Bila tidak, ulangi A-1.
 
 ## A-2. Aktifkan lingkungan Python (venv)
 
+> **Bila muncul `The system cannot find the path specified`**, artinya folder
+> `.venv` belum ada di komputer Anda — folder itu memang sengaja tidak ikut
+> GitHub (lihat `.gitignore` baris pertama). **Lewati dulu ke
+> [`docs/PANDUAN_SETUP_PYTHON.md`](PANDUAN_SETUP_PYTHON.md)**: cukup klik dua
+> kali `setup_env.bat`, tunggu 5–20 menit, lalu kembali ke sini.
+
 Proyek ini punya `.venv`. Anda harus "masuk" ke dalamnya.
 
 **Windows:**

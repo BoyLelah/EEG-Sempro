@@ -1,0 +1,197 @@
+# Panduan Setup Python — Mengatasi "The system cannot find the path specified"
+
+## Kenapa ini terjadi
+
+Anda menjalankan:
+
+```
+D:\Documents\Boy\SEMPRO\EEG-Sempro>.venv\Scripts\activate
+The system cannot find the path specified.
+```
+
+Pesan itu berarti: **folder `.venv` tidak ada** di komputer Anda.
+
+Ini **bukan** kesalahan Anda, dan **bukan** berarti repo-nya rusak. Folder
+`.venv` adalah *lingkungan virtual Python* — yaitu salinan pribadi Python beserta
+semua pustaka (numpy, torch, dst.) yang dipakai proyek ini. Ukurannya sekitar
+**2–6 GB**, jadi **sengaja tidak dimasukkan ke GitHub**. Anda bisa lihat sendiri
+di baris pertama `.gitignore`:
+
+```
+.venv/
+```
+
+Artinya: siapa pun yang mengunduh repo ini (termasuk Anda) **wajib membuat
+`.venv` sendiri**. Sekali saja, lalu bisa dipakai selamanya.
+
+---
+
+# Cara tercepat — jalankan skrip otomatis
+
+Saya sudah membuatkan skrip yang melakukan semuanya untuk Anda. Anda tidak perlu
+memahami isinya.
+
+## Windows
+
+1. Buka **File Explorer**, masuk ke folder:
+   ```
+   D:\Documents\Boy\SEMPRO\EEG-Sempro
+   ```
+2. Cari berkas bernama **`setup_env.bat`**.
+3. **Klik dua kali** berkas itu.
+
+Jendela hitam akan terbuka dan berjalan sendiri. **Jangan tutup** sampai muncul
+tulisan `SELESAI - LINGKUNGAN SIAP`.
+
+**Berapa lama?** 5–20 menit, tergantung kecepatan internet. Itu normal —
+PyTorch ukurannya besar.
+
+**Yang akan dilakukan skrip, berurutan:**
+
+| # | Langkah | Yang Anda lihat |
+|---|---|---|
+| 1 | Memastikan Anda di folder yang benar | `[OK] Berada di folder proyek yang benar.` |
+| 2 | Mencari Python | `[OK] Ditemukan: Python 3.11.x` |
+| 3 | Membuat `.venv` | `[OK] .venv dibuat.` |
+| 4 | Memperbarui pip | `[OK] pip diperbarui.` |
+| 5 | Memasang PyTorch versi CPU (hemat ~4 GB) | `[OK] PyTorch versi CPU terpasang` |
+| 6 | Memasang pustaka lain dari `requirements.txt` | daftar panjang paket |
+| 7 | Memverifikasi | `numpy : 2.x`, `torch : 2.x` |
+| 8 | Selesai | `SELESAI - LINGKUNGAN SIAP` |
+
+> **Catatan soal langkah 5:** PyTorch bawaan menyertakan paket CUDA ~4 GB yang
+> hanya berguna bila Anda punya GPU NVIDIA. Skrip ini mencoba versi CPU dulu
+> sehingga hemat ~4 GB. Bila server PyTorch tidak bisa diakses, skrip otomatis
+> memakai versi biasa — tetap berfungsi, hanya lebih besar.
+
+## macOS / Linux
+
+```bash
+cd ~/EEG-Sempro          # sesuaikan lokasi folder Anda
+bash setup_env.sh
+```
+
+---
+
+# Cara manual (bila skrip gagal)
+
+Lakukan satu per satu di Command Prompt, **dari folder proyek**:
+
+```
+cd D:\Documents\Boy\SEMPRO\EEG-Sempro
+```
+
+### 1. Pastikan di folder yang benar
+
+```
+dir
+```
+Harus terlihat `requirements.txt`, `app.py`, `run_all.py`, `src`, `scripts`.
+Bila tidak, `cd` ke folder yang benar dulu.
+
+### 2. Cek Python tersedia
+
+```
+python --version
+```
+
+- Keluar seperti `Python 3.11.2` → lanjut langkah 3.
+- Muncul `'python' is not recognized...` → coba `py --version`.
+  Bila itu juga gagal: **Python belum terpasang**. Unduh dari
+  https://www.python.org/downloads/ , dan **centang "Add python.exe to PATH"**
+  saat instalasi. Setelah itu tutup Command Prompt, buka lagi.
+
+### 3. Buat lingkungan virtual
+
+```
+python -m venv .venv
+```
+Tidak ada keluaran apa pun = berhasil. Muncul folder `.venv` di File Explorer.
+
+### 4. Aktifkan
+
+```
+.venv\Scripts\activate
+```
+Tanda berhasil: baris perintah berubah menjadi
+```
+(.venv) D:\Documents\Boy\SEMPRO\EEG-Sempro>
+```
+Ada `(.venv)` di depan.
+
+### 5. Pasang PyTorch versi CPU (opsional, hemat 4 GB)
+
+```
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+### 6. Pasang pustaka lain
+
+```
+pip install -r requirements.txt
+```
+
+### 7. Verifikasi
+
+```
+python -c "import numpy, torch, mne; print('OK', numpy.__version__, torch.__version__, mne.__version__)"
+```
+
+Berhasil bila muncul `OK 2.x.x 2.x.x 1.x.x`.
+
+---
+
+# Kalau gagal — cari gejalanya
+
+| Pesan galat | Artinya | Tindakan |
+|---|---|---|
+| `The system cannot find the path specified` | `.venv` belum dibuat | Jalankan langkah 3, atau klik dua kali `setup_env.bat` |
+| `'python' is not recognized as an internal or external command` | Python belum di PATH | Pasang ulang Python, **centang "Add python.exe to PATH"** |
+| `'py' is not recognized` | Python Launcher tidak ada | Pakai `python` saja; bila itu juga gagal, pasang Python |
+| `error: externally-managed-environment` | Anda tidak di dalam venv | Aktifkan dulu: `.venv\Scripts\activate` |
+| `Could not find a version that satisfies the requirement torch` | Internet bermasalah / diblokir | Coba jaringan lain; skrip otomatis memakai versi biasa |
+| `No space left on device` | Disk penuh | Perlu ≥ 8 GB ruang kosong |
+| Proses berhenti di tengah | Koneksi terputus | Jalankan `setup_env.bat` lagi — skrip melanjutkan, tidak mengulang dari nol |
+| `Access is denied` saat buat `.venv` | Folder dilindungi | Klik kanan Command Prompt → **Run as administrator**, atau pindahkan proyek ke folder lain (mis. `D:\EEG-Sempro`) |
+
+---
+
+# Setelah setup berhasil
+
+**Penting:** `activate` hanya berlaku untuk **satu jendela Command Prompt**.
+Setiap kali Anda membuka Command Prompt baru, ulangi:
+
+```
+.venv\Scripts\activate
+```
+
+Tanda sudah aktif: ada `(.venv)` di depan baris perintah. Setelah itu baru:
+
+```
+python -m scripts.download_dataset --subset test
+```
+
+---
+
+# Berapa lama dan berapa besar?
+
+| Hal | Nilai |
+|---|---|
+| Waktu setup | 5–20 menit |
+| Ukuran `.venv` (versi CPU) | ± 2 GB |
+| Ukuran `.venv` (versi CUDA penuh) | ± 6 GB |
+| Ruang disk yang perlu disiapkan | ≥ 8 GB |
+
+---
+
+# Kalau masih bingung
+
+Jalankan perintah ini dan **kirimkan hasilnya** (salin-tempel ke chat):
+
+```
+python --version
+py --version
+dir
+```
+
+Tiga keluaran itu cukup untuk memastikan masalahnya di mana.

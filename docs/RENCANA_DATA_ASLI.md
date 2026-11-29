@@ -46,8 +46,15 @@ diunduh, MNE bisa membacanya, dan sinyalnya tidak rusak.
 > Anda belum pernah mengunduh dari OpenNeuro.
 
 ```bash
-# 0a. Unduh satu subjek uji (± 10 MB) — skrip sudah menyusun polanya
-pip install openneuro-py                       # sekali saja
+# 0a. Siapkan lingkungan dulu (sekali saja) — lihat docs/PANDUAN_SETUP_PYTHON.md
+#     Windows : klik dua kali setup_env.bat
+#     macOS/Linux: bash setup_env.sh
+#     lalu AKTIFKAN setiap kali membuka terminal baru:
+#     Windows : .venv\Scripts\activate
+#     macOS   : source .venv/bin/activate
+
+# Unduh satu subjek uji (± 10 MB) — skrip sudah menyusun polanya
+python -m scripts.download_dataset --subset test
 python -m scripts.download_dataset --subset test
 
 # 0b. Baca dengan MNE dan periksa
