@@ -621,7 +621,16 @@ def main():
     if not bids_dir.is_dir():
         sys.exit(f"[gagal] folder tidak ada: {bids_dir}")
 
-    parts = _baca_participants(bids_dir)
+    try:
+        parts = _baca_participants(bids_dir)
+    except FileNotFoundError:
+        sys.exit(
+            f"[gagal] participants.tsv tidak ada di {bids_dir}\n"
+            f"        Folder ini bukan dataset BIDS yang lengkap, atau\n"
+            f"        unduhan belum selesai. Periksa dengan:\n"
+            f"            python -m scripts.inspect_bdf {bids_dir}\n"
+            f"        dan pastikan ada sub-*/eeg/*.bdf di dalamnya."
+        )
     subjek = _pilih_subjek(parts, args.task)
     if args.limit:
         # ambil berimbang: separuh ASD, separuh TD
