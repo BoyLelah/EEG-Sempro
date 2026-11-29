@@ -104,6 +104,11 @@ Rekomendasi: **pertahankan keduanya**, tapi turunkan status data sintetis menjad
 
 ## Langkah 2 — Perbaiki montase jadi 64 kanal sejati (1–2 jam)
 
+> **STATUS: SELESAI.** `src/channels.py` sudah memakai 64 kanal BioSemi64
+> asli (P9, P10, Iz, AFz), dan `scripts/make_montage.py` sudah dibersihkan dari
+> aproksimasi FC7/FC8/TP9/TP10. Terverifikasi: `--check` → COCOK, jarak minimum
+> antar kanal **0,161**. Yang tersisa di bawah hanyalah catatan prosesnya.
+
 Ini langkah kode yang **paling berisiko** dan harus dikerjakan pertama, karena
 kalau salah, semua topomap dan Grad-CAM Anda salah.
 
