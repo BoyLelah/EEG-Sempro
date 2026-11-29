@@ -5,11 +5,11 @@
 > Jangan lompat langkah: Langkah 0–1 adalah gerbang yang menentukan apakah
 > sisanya layak dikerjakan.
 
-> **Konvensi perintah di dokumen ini.** Perintah ditulis untuk **macOS/Linux**
-> (`.venv/bin/python`). Di **Windows**, ganti dengan salah satu:
-> - cara termudah: `run.bat` di depan perintah, mis.
->   `run.bat -m scripts.build_dataset --bids-dir ...`
-> - atau setelah `.venv\Scripts\activate`: `python -m scripts.build_dataset ...`
+> **Konvensi perintah di dokumen ini.** Contoh ditulis untuk **macOS/Linux**
+> (`.venv/bin/python`). Di **Windows**:
+> - bila venv aktif (ada `(.venv)` di prompt): `python -m scripts.build_dataset ...`
+> - bila venv tidak aktif: `.venv\Scripts\python -m scripts.build_dataset ...`
+> - bila `run.bat` tersedia (repo versi terbaru): `run.bat -m scripts.build_dataset ...`
 
 **Status awal:** pipeline selesai dan terverifikasi, tetapi seluruh angka Bab 4
 masih dari `data/eeg_dataset.npz` sintetis (20 subjek). Belum ada pemuat dataset
@@ -162,10 +162,10 @@ kanal di garis tengah — lebih baik daripada daftar aproksimasi sebelumnya.
 > dan diperbaiki saat uji ini (deteksi `.fif`, grup `ASD SIBLING` tidak terbuang,
 > dan epoching menghasilkan 513 sampel alih-alih 512).
 
-**Windows** (tanpa perlu activate):
+**Windows** (venv tidak perlu aktif):
 ```bat
-run.bat -m scripts.build_dataset --bids-dir data\raw\ds006780 --limit 4 --out data\eeg_sample.npz
-run.bat -m scripts.check_dataset --path data\eeg_sample.npz
+.venv\Scripts\python -m scripts.build_dataset --bids-dir data\raw\ds006780 --limit 4 --out data\eeg_sample.npz
+.venv\Scripts\python -m scripts.check_dataset --path data\eeg_sample.npz
 ```
 
 **macOS / Linux:**

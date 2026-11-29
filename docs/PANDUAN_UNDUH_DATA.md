@@ -81,14 +81,14 @@ pip install -r requirements.txt
 
 ## A-3. Pasang alat unduh (sekali saja, ± 1 menit)
 
-**Windows — cara yang tidak mungkin salah path** (venv tidak perlu aktif):
-```bat
-run.bat -m pip install openneuro-py
-```
-
 Bila venv sudah aktif (ada `(.venv)` di prompt):
 ```bash
 pip install openneuro-py
+```
+
+Bila venv **belum** aktif, pakai jalur lengkap Python (selalu bekerja di Windows):
+```bat
+.venv\Scripts\python -m pip install openneuro-py
 ```
 
 **Tanda berhasil:** baris terakhir berbunyi `Successfully installed openneuro-py-...`
@@ -102,14 +102,14 @@ yang lebih baru), tambahkan `--user` atau gunakan venv seperti di A-2.
 
 **Jangan langsung mengunduh semuanya.** Uji dulu.
 
-**Windows** (venv tidak perlu aktif):
-```bat
-run.bat -m scripts.download_dataset --subset test
-```
-
-**macOS / Linux** (atau bila venv sudah aktif):
+Bila venv sudah aktif (ada `(.venv)` di prompt):
 ```bash
 python -m scripts.download_dataset --subset test
+```
+
+Bila venv belum aktif:
+```bat
+.venv\Scripts\python -m scripts.download_dataset --subset test
 ```
 
 Yang akan terjadi, berurutan:
