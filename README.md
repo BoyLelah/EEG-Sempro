@@ -6,7 +6,14 @@
 > 3. [`docs/RENCANA_DATA_ASLI.md`](docs/RENCANA_DATA_ASLI.md) — peta jalan 10 langkah
 > 4. [`docs/CARA_PAKAI_AGEN_DI_LAPTOP.md`](docs/CARA_PAKAI_AGEN_DI_LAPTOP.md) — memakai agen AI di laptop sendiri
 >
-> Ringkas: `setup_env.bat` (sekali) → `.venv\Scripts\activate` → `python -m scripts.download_dataset --subset test`
+> **Windows — tiga perintah, tanpa perlu activate:**
+> ```
+> setup_env.bat
+> run.bat -m pip install openneuro-py
+> run.bat -m scripts.download_dataset --subset test
+> ```
+> `run.bat` memakai Python dari `.venv` langsung, jadi tidak mungkin salah path.
+> Tanpa argumen, `run.bat` menampilkan bantuan + status paket terpasang.
 
 Skripsi: mengubah sinyal EEG 64 kanal menjadi **citra topomap multi-frekuensi
 (2D)**, lalu mengklasifikasikannya dengan **CNN ringan**, dengan validasi
