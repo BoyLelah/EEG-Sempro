@@ -6,6 +6,8 @@
 > 3. [`docs/RENCANA_DATA_ASLI.md`](docs/RENCANA_DATA_ASLI.md) — peta jalan 10 langkah
 > 4. [`docs/CARA_PAKAI_AGEN_DI_LAPTOP.md`](docs/CARA_PAKAI_AGEN_DI_LAPTOP.md) — memakai agen AI di laptop sendiri
 >
+> **Disk penuh saat mengunduh?** [`docs/DISK_PENUH_SAAT_UNDUH.md`](docs/DISK_PENUH_SAAT_UNDUH.md) — data Anda tidak hilang, ada cara lanjut tanpa mengulang.
+>
 > **Windows — langkah demi langkah:**
 > ```
 > setup_env.bat                          :: sekali saja, 5-20 menit
