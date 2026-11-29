@@ -42,6 +42,27 @@ GROUP_TO_LABEL = {"TD": 0, "ASD": 1}
 GROUP_DROP = {"ASD SIBLING", "NAN", ""}
 
 
+# Awalan nama kanal non-EEG yang harus DIBUANG sebelum analisis.
+# Di BDF, kanal EXG (EOG/ECG/EMG bantu) ikut bertipe "eeg", sehingga
+# pick("eeg") TIDAK membuangnya. Ini menyebabkan epoch ditolak semua
+# karena amplitudo EXG jauh lebih besar daripada EEG.
+AWALAN_NON_EEG = ("EXG", "STATUS", "TRIG", "ECG", "EOG", "EMG", "RESP", "GSR")
+
+
+def _pilih_kanal_eeg(raw, ch_names_64: list[str]) -> list[str]:
+    """Kembalikan daftar nama kanal yang benar-benar EEG.
+
+    Urutan prioritas:
+    1. Persis 64 kanal montase jika tersedia -> pakai itu.
+    2. Selain itu: buang semua kanal dengan awalan AWALAN_NON_EEG.
+    """
+    tersedia = set(raw.ch_names)
+    if all(c in tersedia for c in ch_names_64):
+        return list(ch_names_64)
+    return [c for c in raw.ch_names
+            if not c.upper().startswith(AWALAN_NON_EEG)]
+
+
 def _baca_participants(bids_dir: Path) -> dict:
     """Baca participants.tsv -> {participant_id: {group, age, ados_css, fsiq, ...}}."""
     f = bids_dir / "participants.tsv"
@@ -115,14 +136,17 @@ def _bangun_subjek(berkas: list[Path], ch_names_64: list[str],
             print(f"    [lewati] {p.name}: gagal dibaca ({type(e).__name__}: {e})")
             continue
 
-        # --- 1. hanya kanal EEG ---
+        # --- 1. hanya kanal EEG (buang EXG/Status secara eksplisit) ---
         try:
             raw.pick("eeg")
         except Exception:  # noqa: BLE001
             pass
-        if len(raw.ch_names) < 64:
-            print(f"    [lewati] {p.name}: hanya {len(raw.ch_names)} kanal EEG")
+        kanal_eeg = _pilih_kanal_eeg(raw, ch_names_64)
+        if len(kanal_eeg) < 64:
+            print(f"    [lewati] {p.name}: hanya {len(kanal_eeg)} kanal EEG "
+                  f"(dari {len(raw.ch_names)} total)")
             continue
+        raw.pick(kanal_eeg)
 
         # --- 2. notch (hanya bila di bawah Nyquist) ---
         nyquist = raw.info["sfreq"] / 2.0
@@ -202,6 +226,141 @@ def _bangun_satu(berkas, ch_names_64, sfreq_target, filter_low, filter_high,
     return X, info
 
 
+def _mode_audit(path, args) -> int:
+    """--audit: ukur amplitudo semua epoch tanpa menolak, lalu sarankan ambang."""
+    import mne
+
+    f = Path(path)
+    if not f.exists():
+        sys.exit(f"[gagal] berkas tidak ada: {f.resolve()}")
+
+    print("=" * 66)
+    print(f"AUDIT AMPLITUDO: {f.name}")
+    print("=" * 66)
+    print("Semua epoch diukur TANPA penolakan, agar terlihat distribusi aslinya.")
+
+    mne.set_log_level("ERROR")
+    raw = mne.io.read_raw(f, preload=True, verbose="ERROR")
+    raw.pick("eeg")
+    kanal = _pilih_kanal_eeg(raw, CHANNELS_64)
+    raw.pick(kanal)
+    nyq = raw.info["sfreq"] / 2.0
+    if args.notch and args.notch < nyq * 0.98:
+        raw.notch_filter(args.notch, verbose="ERROR")
+    raw.filter(args.filter_low, args.filter_high, verbose="ERROR")
+    raw.set_eeg_reference("average", verbose="ERROR")
+    if abs(raw.info["sfreq"] - args.target_sfreq) > 1e-6:
+        raw.resample(args.target_sfreq, verbose="ERROR")
+
+    n_times = int(round(args.epoch_seconds * raw.info["sfreq"]))
+    tmax = (n_times - 1) / raw.info["sfreq"]
+    events = mne.make_fixed_length_events(raw, duration=args.epoch_seconds)
+    ep = mne.Epochs(raw, events, tmin=0.0, tmax=tmax, baseline=None,
+                    reject=None, preload=True, verbose="ERROR")
+    data = ep.get_data()
+    if data.shape[0] == 0:
+        sys.exit("[gagal] tidak ada epoch; periksa durasi berkas")
+
+    ptp = (data.max(axis=2) - data.min(axis=2)) * 1e6     # µV per kanal
+    per_epoch = ptp.max(axis=1)
+    per_kanal = ptp.max(axis=0)
+
+    print(f"\n  Epoch        : {data.shape[0]} "
+          f"(masing-masing {args.epoch_seconds:g} detik)")
+    print(f"  Kanal        : {data.shape[1]}")
+    print("\n  Amplitudo peak-to-peak per EPOCH (µV):")
+    for q in (50, 75, 90, 95, 99, 100):
+        print(f"    persentil {q:3d} : {np.percentile(per_epoch, q):8.0f}")
+    print(f"    maksimum     : {per_epoch.max():8.0f}")
+
+    print("\n  5 kanal dengan amplitudo terbesar (kandidat artefak):")
+    urut = np.argsort(per_kanal)[::-1][:5]
+    for i in urut:
+        nm = ep.ch_names[i] if i < len(ep.ch_names) else f"idx{i}"
+        print(f"    {nm:6s} : {per_kanal[i]:8.0f} µV")
+
+    print("\n  Berapa epoch yang lolos pada berbagai ambang:")
+    for a in (150, 200, 250, 300, 400, 500, 0):
+        if a == 0:
+            print("    tanpa ambang : 100%")
+            continue
+        lolos = int((per_epoch <= a).sum())
+        print(f"    {a:3d} µV      : {lolos}/{data.shape[0]} "
+              f"({100*lolos/data.shape[0]:.0f}%)")
+
+    saran = int(np.percentile(per_epoch, 95))
+    saran = int(round(saran / 50.0) * 50) or 100
+    print("\n" + "=" * 66)
+    print(f"SARAN: pakai --reject-uv {saran} "
+          f"(mempertahankan ~95% epoch)")
+    print("       Atau --reject-uv 0 bila ingin semua epoch dipakai,")
+    print("       lalu tangani artefak di tahap analisis.")
+    print("=" * 66)
+    return 0
+
+
+def _diagnosa_epoch_penuh(berkas: Path, args) -> None:
+    """Jelaskan MENGAPA epoching menghasilkan nol epoch.
+
+    Bila `reject` membuang semua epoch, pengguna tidak tahu penyebabnya.
+    Fungsi ini mengukur amplitudo puncak-ke-puncak (peak-to-peak) per epoch
+    dan melaporkan berapa yang melewati ambang, plus saran nilai ambang.
+    """
+    import mne
+
+    try:
+        raw = mne.io.read_raw(berkas, preload=True, verbose="ERROR")
+    except Exception as e:  # noqa: BLE001
+        print(f"         (diagnosa gagal membaca berkas: {e})")
+        return
+
+    raw.pick("eeg")
+    nyq = raw.info["sfreq"] / 2.0
+    if args.notch and args.notch < nyq * 0.98:
+        raw.notch_filter(args.notch, verbose="ERROR")
+    raw.filter(args.filter_low, args.filter_high, verbose="ERROR")
+    raw.set_eeg_reference("average", verbose="ERROR")
+    if abs(raw.info["sfreq"] - args.target_sfreq) > 1e-6:
+        raw.resample(args.target_sfreq, verbose="ERROR")
+
+    # epoching TANPA reject untuk mengukur
+    n_times = int(round(args.epoch_seconds * raw.info["sfreq"]))
+    tmax = (n_times - 1) / raw.info["sfreq"]
+    events = mne.make_fixed_length_events(raw, duration=args.epoch_seconds)
+    ep = mne.Epochs(raw, events, tmin=0.0, tmax=tmax, baseline=None,
+                    reject=None, preload=True, verbose="ERROR")
+    data = ep.get_data()                       # (n, ch, t) dalam volt
+    if data.shape[0] == 0:
+        print("         (tidak ada epoch bahkan tanpa ambang reject)")
+        return
+
+    # peak-to-peak per epoch (kanal mana pun)
+    ptp = (data.max(axis=2) - data.min(axis=2)) * 1e6      # µV
+    per_epoch_max = ptp.max(axis=1)                        # µV
+    ambang = args.reject_uv
+    lewat = int((per_epoch_max > ambang).sum()) if ambang and ambang > 0 else 0
+
+    print()
+    print("         PENYEBAB: ambang penolakan epoch terlalu ketat.")
+    print(f"         Total epoch (tanpa ambang) : {data.shape[0]}")
+    print(f"         Ambang saat ini            : {ambang:g} µV peak-to-peak"
+          if ambang else "         Ambang saat ini            : tidak ada")
+    print(f"         Amplitudo peak-to-peak     : median "
+          f"{np.median(per_epoch_max):.0f} µV, "
+          f"maks {per_epoch_max.max():.0f} µV")
+    if ambang and ambang > 0:
+        print(f"         Epoch melewati ambang      : {lewat} dari "
+              f"{data.shape[0]} ({100*lewat/data.shape[0]:.0f}%)")
+    # saran: ambang pada persentil 95 agar ~95% epoch lolos
+    saran = float(np.percentile(per_epoch_max, 95))
+    print()
+    print("         SARAN: naikkan ambang, mis.")
+    print(f"             --reject-uv {int(round(saran/50.0)*50) or 400}"
+          f"        (atau --reject-uv 0 untuk mematikan)")
+    print("         EEG anak memang lebih besar karena blink/gerak —")
+    print("         ambang 150 µV terlalu ketat untuk data nyata.")
+
+
 def _mode_single(path, args):
     """--single: periksa satu berkas BDF/EDF dan laporkan kesehatan --."""
     import mne
@@ -215,7 +374,7 @@ def _mode_single(path, args):
     sfreq = float(raw.info["sfreq"])
     durasi = raw.n_times / sfreq
     eeg = [c for c in raw.ch_names
-           if not c.upper().startswith(("EXG", "STATUS", "TRIG"))]
+           if not c.upper().startswith(AWALAN_NON_EEG)]
 
     print("=" * 66)
     print(f"MEMERIKSA BERKAS: {f.name}")
@@ -246,6 +405,7 @@ def _mode_single(path, args):
                              args.verbose)
     if X.shape[0] == 0:
         print("  [GAGAL] tidak ada epoch yang dihasilkan")
+        _diagnosa_epoch_penuh(f, args)
         masalah += 1
     else:
         print(f"  [OK   ] {X.shape[0]} epoch x {X.shape[1]} kanal x "
@@ -295,7 +455,12 @@ def main():
     ap.add_argument("--notch", type=float, default=60.0,
                     help="frekuensi notch (Hz); dataset ini 60 Hz. 0 = matikan")
     ap.add_argument("--reject-uv", type=float, default=150.0,
-                    help="tolak epoch dengan amplitudo > ini (µV); 0 = matikan")
+                    help="tolak epoch dengan amplitudo peak-to-peak > ini (µV); "
+                         "0 = matikan. Untuk EEG anak asli, 150 terlalu ketat: "
+                         "coba 250-400 atau --audit dulu untuk melihat datanya")
+    ap.add_argument("--audit", action="store_true",
+                    help="laporkan amplitudo semua epoch TANPA menolak apa pun, "
+                         "lalu sarankan ambang yang masuk akal")
     ap.add_argument("--max-epoch-per-subjek", type=int, default=0,
                     help="batasi epoch per subjek (acak berimbang); 0 = semua")
     ap.add_argument("--limit", type=int, default=0,
@@ -303,6 +468,12 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+
+    # ---- mode audit amplitudo ---------------------------------------
+    if args.audit:
+        if not args.single:
+            ap.error("--audit membutuhkan --single <berkas>")
+        sys.exit(_mode_audit(args.single, args))
 
     # ---- mode periksa satu berkas -----------------------------------
     if args.single:
