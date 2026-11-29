@@ -47,17 +47,21 @@ def cek_openneuro() -> str:
     try:
         import openneuro  # noqa: F401
     except ImportError:
-        win = sys.platform.startswith("win")
-        pip_venv = (".venv\\Scripts\\pip install openneuro-py" if win
-                    else ".venv/bin/pip install openneuro-py")
+        # Karena skrip ini SEDANG berjalan, berart venv sudah benar.
+        # Jadi perintah paling andal adalah memakai Python yang sama (sys.executable),
+        # yang jalan di Windows, macOS, maupun Linux tanpa soal garis miring.
+        py = sys.executable
+        if " " in py:
+            py = f'"{py}"'
         sys.exit(
             "[gagal] paket 'openneuro-py' belum terpasang.\n"
             "\n"
-            "  Cara 1 (paling aman, langsung pakai Python venv):\n"
-            f"      {pip_venv}\n"
+            "  Jalankan perintah ini (paling andal -- memakai Python yang\n"
+            "  sedang menjalankan skrip ini, jadi tidak mungkin salah path):\n"
             "\n"
-            "  Cara 2 (bila venv sudah aktif -- ada '(.venv)' di depan prompt):\n"
-            "      pip install openneuro-py\n"
+            f"      {py} -m pip install openneuro-py\n"
+            "\n"
+            "  Lalu ulangi perintah tadi.\n"
         )
     return f"{sys.executable} -m openneuro"
 
