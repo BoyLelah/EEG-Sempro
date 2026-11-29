@@ -288,11 +288,46 @@ def _mode_audit(path, args) -> int:
         print(f"    {a:3d} µV      : {lolos}/{data.shape[0]} "
               f"({100*lolos/data.shape[0]:.0f}%)")
 
+    # --- berapa epoch lolos pada beberapa pilihan high-pass ---------
+    print("\n  Pengaruh high-pass terhadap amplitudo (penting untuk data asli):")
+    print("    high-pass | median ptp |  lolos 150 uV")
+    for hp in (1.0, 2.0, 3.0, 4.0):
+        try:
+            r = mne.io.read_raw(f, preload=True, verbose="ERROR")
+            r.pick(kanal)
+            nyq = r.info["sfreq"] / 2.0
+            if args.notch and args.notch < nyq * 0.98:
+                r.notch_filter(args.notch, verbose="ERROR")
+            r.filter(hp, args.filter_high, verbose="ERROR")
+            r.set_eeg_reference("average", verbose="ERROR")
+            if abs(r.info["sfreq"] - args.target_sfreq) > 1e-6:
+                r.resample(args.target_sfreq, verbose="ERROR")
+            ev2 = mne.make_fixed_length_events(r, duration=args.epoch_seconds)
+            ep2 = mne.Epochs(r, ev2, tmin=0.0, tmax=tmax, baseline=None,
+                             reject=None, preload=True, verbose="ERROR")
+            d2 = ep2.get_data()
+            if d2.shape[0]:
+                p2 = (d2.max(2) - d2.min(2)) * 1e6
+                pe = p2.max(1)
+                print(f"    {hp:>6.1f} Hz | {np.median(pe):>8.0f} | "
+                      f"{int((pe <= 150).sum()):>3d}/{d2.shape[0]}")
+            del r, ep2, d2
+        except Exception:  # noqa: BLE001
+            continue
+
     saran = int(np.percentile(per_epoch, 95))
     saran = int(round(saran / 50.0) * 50) or 100
     print("\n" + "=" * 66)
-    print(f"SARAN: pakai --reject-uv {saran} "
-          f"(mempertahankan ~95% epoch)")
+    if np.median(per_epoch) > 500:
+        print("CATATAN: amplitudo median masih besar (>500 uV). Ini biasanya")
+        print("        drift/gerakan, bukan EEG. JANGAN sekadar melonggarkan")
+        print("        ambang -- itu memasukkan artefak ke dalam data latih.")
+        print("        Yang benar: naikkan high-pass lebih dulu:")
+        print("            tambahkan --denoise agresif   (high-pass 3 Hz)")
+        print("        lalu audit lagi. Amplitudo seharusnya turun ke puluhan µV.")
+    else:
+        print(f"SARAN: pakai --reject-uv {saran} "
+              f"(mempertahankan ~95% epoch)")
     print("       Atau --reject-uv 0 bila ingin semua epoch dipakai,")
     print("       lalu tangani artefak di tahap analisis.")
     print("=" * 66)
@@ -450,7 +485,11 @@ def main():
                     help="nama task di nama berkas (default: Restingstate)")
     ap.add_argument("--epoch-seconds", type=float, default=4.0)
     ap.add_argument("--target-sfreq", type=float, default=128.0)
-    ap.add_argument("--filter-low", type=float, default=0.5)
+    ap.add_argument("--filter-low", type=float, default=1.0,
+                    help="high-pass (Hz). Default 1.0 = standar EEG istirahat. "
+                         "Dinaikkan dari 0.5 karena drift lambat pada data asli "
+                         "mendominasi amplitudo dan menolak semua epoch. "
+                         "Pakai 3.0 bila artefak frontal masih besar.")
     ap.add_argument("--filter-high", type=float, default=45.0)
     ap.add_argument("--notch", type=float, default=60.0,
                     help="frekuensi notch (Hz); dataset ini 60 Hz. 0 = matikan")
@@ -458,6 +497,11 @@ def main():
                     help="tolak epoch dengan amplitudo peak-to-peak > ini (µV); "
                          "0 = matikan. Untuk EEG anak asli, 150 terlalu ketat: "
                          "coba 250-400 atau --audit dulu untuk melihat datanya")
+    ap.add_argument("--denoise", choices=["none", "standard", "agresif"],
+                    default="standard",
+                    help="standard: high-pass sesuai --filter-low + notch 60 Hz. "
+                         "agresif: high-pass 3 Hz (untuk data anak dengan blink "
+                         "besar) -- lihat hasil --audit dulu.")
     ap.add_argument("--audit", action="store_true",
                     help="laporkan amplitudo semua epoch TANPA menolak apa pun, "
                          "lalu sarankan ambang yang masuk akal")
@@ -468,6 +512,12 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+
+    # ---- terapkan mode denoise SEBELUM mode apa pun ------------------
+    if args.denoise == "agresif" and args.filter_low < 3.0:
+        print(f"[denoise] high-pass dinaikkan {args.filter_low:g} -> 3.0 Hz "
+              f"(mode agresif)")
+        args.filter_low = 3.0
 
     # ---- mode audit amplitudo ---------------------------------------
     if args.audit:
