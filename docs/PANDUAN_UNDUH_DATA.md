@@ -3,6 +3,10 @@
 > Dokumen ini untuk Anda yang **belum pernah** mengunduh data dari OpenNeuro.
 > Tidak ada istilah yang diasumsikan. Ikuti berurutan.
 
+> **Disk penuh di tengah unduhan?** Baca dulu
+> **[DISK_PENUH_SAAT_UNDUH.md](DISK_PENUH_SAAT_UNDUH.md)** — berkas yang sudah
+> terunduh tidak hilang, dan ada cara menyelesaikannya tanpa mengulang dari nol.
+
 **Yang perlu Anda tahu lebih dulu:** OpenNeuro **tidak** menyimpan berkas secara
 biasa. Berkas disimpan di balik sistem `git-annex`, jadi:
 - tombol "klik kanan → Save link as" **tidak berfungsi**
