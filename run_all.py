@@ -28,9 +28,16 @@ def main():
     parser.add_argument("--skip-dl", action="store_true",
                         help="Lewati EEGNet & Topomap CNN (hanya baseline klasik)")
     parser.add_argument("--config", default="config.yaml")
+    parser.add_argument("--data", default=None,
+                        help="file .npz yang dipakai (default: data_path di "
+                             "config.yaml). Pakai ini untuk melatih pada "
+                             "hasil build_dataset tanpa mengedit config.")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
+    if args.data:
+        cfg["data_path"] = args.data
+        print(f"[info] dataset: {args.data}")
 
     if args.synthetic:
         from data.make_synthetic import generate
@@ -41,7 +48,7 @@ def main():
 
     # Buktikan dulu tidak ada kebocoran subjek antar fold
     from scripts.check_leakage import main as check_leakage
-    if check_leakage() != 0:
+    if check_leakage(cfg["data_path"]) != 0:
         print("[STOP] Kebocoran data terdeteksi — perbaiki sebelum lanjut.")
         sys.exit(1)
 
