@@ -1,5 +1,13 @@
 # Klasifikasi EEG ASD vs TD — Topomap Multi-Frekuensi + Lightweight CNN
 
+> **Baru pertama kali? Baca berurutan:**
+> 1. [`docs/PANDUAN_SETUP_PYTHON.md`](docs/PANDUAN_SETUP_PYTHON.md) — siapkan Python (klik dua kali `setup_env.bat`)
+> 2. [`docs/PANDUAN_UNDUH_DATA.md`](docs/PANDUAN_UNDUH_DATA.md) — unduh dataset asli
+> 3. [`docs/RENCANA_DATA_ASLI.md`](docs/RENCANA_DATA_ASLI.md) — peta jalan 10 langkah
+> 4. [`docs/CARA_PAKAI_AGEN_DI_LAPTOP.md`](docs/CARA_PAKAI_AGEN_DI_LAPTOP.md) — memakai agen AI di laptop sendiri
+>
+> Ringkas: `setup_env.bat` (sekali) → `.venv\Scripts\activate` → `python -m scripts.download_dataset --subset test`
+
 Skripsi: mengubah sinyal EEG 64 kanal menjadi **citra topomap multi-frekuensi
 (2D)**, lalu mengklasifikasikannya dengan **CNN ringan**, dengan validasi
 **subject-independent** yang jujur (tanpa kebocoran data antar-subjek).
