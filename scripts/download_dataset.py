@@ -299,7 +299,10 @@ def main():
     ap = argparse.ArgumentParser(
         description=f"Unduh OpenNeuro {DATASET} (SFARI_EEG) dengan pola yang benar")
     ap.add_argument("--subset", choices=sorted(POLA), default="test",
-                    help="test=satu subjek/run (uji), rest=semua resting-state (analisis)")
+                    help="test=1 subjek/run (~0,02 GB) | rest1=run-01 saja "
+                         "(~0,95 GB) | rest2=run-01&02 (~1,85 GB) | "
+                         "rest3=run-01..03 (~2,70 GB) | rest=semua run "
+                         "(~4,91 GB)")
     ap.add_argument("--target-dir", default=f"data/raw/{DATASET}")
     ap.add_argument("--dataset", default=DATASET,
                     help=f"ID dataset OpenNeuro (default {DATASET})")
