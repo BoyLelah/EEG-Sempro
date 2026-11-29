@@ -201,6 +201,64 @@ def lapor_status(target: Path) -> None:
     del semua_bdf
 
 
+def hapus_run(target: Path, batas: int, benar_benar: bool) -> None:
+    """Hapus run bernomor > batas. Hemat disk tanpa unduh ulang."""
+    import re
+
+    print("=" * 66)
+    print(f"HAPUS RUN > {batas}  (sisakan run-01 s/d run-0{batas})")
+    print("=" * 66)
+    if not target.exists():
+        sys.exit(f"[gagal] folder tidak ada: {target.resolve()}")
+
+    calon = []
+    for p in target.rglob("*"):
+        if not p.is_file():
+            continue
+        m = re.search(r"_run-(\d+)_", p.name)
+        if m and int(m.group(1)) > batas:
+            calon.append(p)
+
+    if not calon:
+        print(f"  Tidak ada berkas run > {batas}. Tidak ada yang dihapus.")
+        return
+
+    ukuran = sum(p.stat().st_size for p in calon)
+    print(f"  berkas akan dihapus : {len(calon)}")
+    print(f"  ruang yang kembali  : {ukuran / 1e9:.2f} GB")
+    print()
+    for p in calon[:10]:
+        print(f"    - {p.relative_to(target)}")
+    if len(calon) > 10:
+        print(f"    ... dan {len(calon) - 10} berkas lain")
+    print()
+
+    if not benar_benar:
+        print("  BELUM ADA YANG DIHAPUS (mode pratinjau).")
+        print("  Bila daftar di atas benar, ulangi dengan tambahan --ya:")
+        print(f"     python -m scripts.download_dataset --hapus-run-diatas {batas} --ya")
+        return
+
+    gagal = 0
+    for p in calon:
+        try:
+            p.unlink()
+        except OSError:
+            gagal += 1
+    # bersihkan folder subjek yang jadi kosong
+    for d in sorted({p.parent for p in calon}, key=lambda x: -len(x.parts)):
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+    print(f"  SELESAI: {len(calon) - gagal} berkas dihapus"
+          f"{f', {gagal} gagal' if gagal else ''}.")
+    print(f"  Ruang bertambah sekitar {ukuran / 1e9:.2f} GB.")
+    print()
+    print("  Periksa hasilnya dengan:")
+    print("     python -m scripts.download_dataset --status")
+
+
 def cek_ruang(target: Path, butuh_gb: float | None) -> bool:
     """Periksa ruang disk. False = TIDAK cukup, jangan mulai unduh."""
     if butuh_gb is None:
@@ -247,6 +305,14 @@ def main():
                     help=f"ID dataset OpenNeuro (default {DATASET})")
     ap.add_argument("--dry-run", action="store_true",
                     help="cetak perintah tanpa menjalankannya")
+    ap.add_argument("--hapus-run-diatas", type=int, default=0, metavar="N",
+                    help="HAPUS run bernomor > N di folder target agar hemat "
+                         "disk (contoh: 2 = sisakan run-01 & run-02). "
+                         "Menampilkan daftar dulu; tambahkan --ya untuk "
+                         "benar-benar menghapus.")
+    ap.add_argument("--ya", action="store_true",
+                    help="konfirmasi untuk --hapus-run-diatas (tanpa ini "
+                         "hanya menampilkan apa yang akan dihapus)")
     ap.add_argument("--status", action="store_true",
                     help="hanya laporkan apa yang sudah terunduh, tanpa "
                          "mengunduh apa pun")
@@ -255,6 +321,9 @@ def main():
     args = ap.parse_args()
 
     tgt = Path(args.target_dir)
+    if args.hapus_run_diatas:
+        hapus_run(tgt, args.hapus_run_diatas, args.ya)
+        return
     if args.status:
         lapor_status(tgt)
         return

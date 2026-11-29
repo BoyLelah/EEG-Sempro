@@ -247,6 +247,26 @@ Cek sisa ruang disk di Windows:
 wmic logicaldisk get deviceid,freespace,size
 ```
 
+### Hemat disk tanpa unduh ulang
+
+Bila sebagian besar run sudah terunduh tetapi disk penuh, **jangan** mulai dari
+nol. Sisakan run yang Anda perlukan dan hapus sisanya:
+
+```bat
+REM 1. Lihat apa yang akan dihapus (TIDAK menghapus apa pun)
+.venv\Scripts\python -m scripts.download_dataset --hapus-run-diatas 2
+
+REM 2. Bila daftarnya benar, hapus sungguhan
+.venv\Scripts\python -m scripts.download_dataset --hapus-run-diatas 2 --ya
+```
+
+`--hapus-run-diatas 2` menyisakan `run-01` dan `run-02`, membebaskan sekitar
+**3,0 GB** dari kondisi penuh. Hasilnya tetap **103 subjek ASD/TD**, dan
+2 run = **30 epoch per subjek** — lebih dari cukup (batas minimum 40 subjek
+× 2 run).
+
+Setelah itu cek dengan `--status`, lalu lanjut ke Langkah 3.
+
 ---
 
 # CARA B — Lewat browser (bila Cara A gagal)
