@@ -353,9 +353,10 @@ def _mode_audit(path, args) -> int:
         print("CATATAN: amplitudo median masih besar (>500 uV). Ini biasanya")
         print("        drift/gerakan, bukan EEG. JANGAN sekadar melonggarkan")
         print("        ambang -- itu memasukkan artefak ke dalam data latih.")
-        print("        Yang benar: naikkan high-pass lebih dulu:")
-        print("            tambahkan --denoise agresif   (high-pass 3 Hz)")
-        print("        lalu audit lagi. Amplitudo seharusnya turun ke puluhan µV.")
+        print("        Yang benar: naikkan high-pass EPOCHING lebih dulu:")
+        print("            --hp-epoch 3.0        (default, sudah aktif)")
+        print("        Bila masih besar, audit memakai high-pass yang lebih")
+        print("        tinggi: --hp-epoch 4.0 lalu audit lagi.")
     else:
         print(f"SARAN: pakai --reject-uv {saran} "
               f"(mempertahankan ~95% epoch)")
