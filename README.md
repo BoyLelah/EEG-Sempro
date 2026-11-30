@@ -1,5 +1,10 @@
 # Klasifikasi EEG ASD vs TD — Topomap Multi-Frekuensi + Lightweight CNN
 
+> **Pindah ke agen AI / chat baru?** Tempelkan
+> [`docs/MASTERPROMPT.md`](docs/MASTERPROMPT.md) sebagai pesan pertama —
+> dokumen itu memuat seluruh konteks proyek: 62 berkas, dataset, bug yang
+> pernah terjadi, dan larangan keras.
+>
 > **Baru pertama kali? Baca berurutan:**
 > 1. [`docs/PANDUAN_SETUP_PYTHON.md`](docs/PANDUAN_SETUP_PYTHON.md) — siapkan Python (klik dua kali `setup_env.bat`)
 > 2. [`docs/PANDUAN_UNDUH_DATA.md`](docs/PANDUAN_UNDUH_DATA.md) — unduh dataset asli
