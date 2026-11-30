@@ -61,10 +61,31 @@ Kriteria yang dibutuhkan rancangan ini: **64 kanal**, label **ASD vs TD**
 
 | Dataset | Akses | Kanal | Subjek | Catatan |
 |---|---|---|---|---|
-| **SFARI_EEG** (`ds006780`, OpenNeuro) | terbuka | 64 (BioSemi ActiveTwo) | 66 ASD + 44 TD (+28 saudara) | usia 8–13 th, 7 paradigma termasuk *resting state*, 512 Hz, BIDS, **raw tanpa praproses** |
+| **SFARI_EEG** (`ds006780`, OpenNeuro) | terbuka | 64 (BioSemi ActiveTwo) | 66 ASD + 44 TD (+28 saudara) | usia 8–13 th, **single-modalitas EEG, 7 paradigma** termasuk *resting state*, 512 Hz, BIDS, **raw tanpa praproses** |
 | Resting-state AQ-10 (`ds008763`, OpenNeuro) | terbuka | 64 (ANT Neuro) | 80 | label berbasis **skor AQ-10** (High-AQ vs Low-AQ), bukan diagnosis klinis |
 | Simons Searchlight | pendaftaran + persetujuan | 64 | 56 (28 ASD / 28 kontrol) | akses terbatas, perlu aplikasi |
 | HBN (Child Mind Institute) | pendaftaran + DUA | bervariasi | besar | perlu *data use agreement* |
+
+### Modalitas yang tersedia
+
+Dataset ini **murni EEG** — tidak ada MRI, DWI, MEG, fNIRS, maupun PET.
+Setiap berkas memuat **73 kanal**: 64 kanal EEG (BioSemi64), 8 kanal EXG
+(EMG), dan 1 kanal trigger `Status`. Perilaku tidak tersedia sebagai berkas
+terpisah; ia terekam sebagai **trigger** di kanal `Status`.
+
+Tujuh paradigma yang tersedia (semua dari peserta yang sama):
+
+| Paradigma | Subjek | Yang diukur |
+|---|---|---|
+| `Restingstate` | 131 | osilasi spontan |
+| `FAST` | 131 | atensi sosial (wajah vs objek) |
+| `IC` | 127 | kontur ilusi Kanizsa |
+| `motor` | 124 | berjalan/berdiri di treadmill |
+| `ASSR` | 123 | auditory steady-state 27/40 Hz |
+| `AVSRT` | 121 | waktu reaksi audio–visual |
+| `Beepflash` | 119 | peralihan atensi antar-modalitas |
+
+Rincian lengkap dan kalimat siap pakai: `docs/MODALITAS_DATASET.md`.
 
 **Rekomendasi utama: SFARI_EEG `ds006780`, paradigma *resting state*.**
 Alasannya: jumlah kanal tepat 64, label diagnosis klinis (ADOS-2/DSM-5),
