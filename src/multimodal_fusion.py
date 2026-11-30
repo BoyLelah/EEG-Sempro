@@ -87,10 +87,13 @@ def _fitur_per_subjek(
                 return v
         return None
 
-    f_wajah = np.zeros((n_sub, len(URUTAN_FITUR_WAJAH)), dtype=np.float32)
-    f_mata = np.zeros((n_sub, len(URUTAN_FITUR_MATA)), dtype=np.float32)
+    f_wajah = np.full((n_sub, len(URUTAN_FITUR_WAJAH)), np.nan, dtype=np.float32)
+    f_mata = np.full((n_sub, len(URUTAN_FITUR_MATA)), np.nan, dtype=np.float32)
     ada_wajah = np.zeros(n_sub, dtype=bool)
     ada_mata = np.zeros(n_sub, dtype=bool)
+
+    tabel_wajah_ada = bool(fitur_wajah)
+    tabel_mata_ada = bool(fitur_mata)
 
     for s in subs:
         i = idx_sub[s]
@@ -106,6 +109,21 @@ def _fitur_per_subjek(
 
     print(f"  subjek: {n_sub} | punya fitur wajah: {ada_wajah.sum()} | "
           f"punya fitur mata: {ada_mata.sum()}")
+
+    # Peringatan keras bila tidak ada satu pun subjek yang cocok. Tanpa ini,
+    # fusi tetap "jalan" tetapi fitur wajah/mata berisi nol semua sehingga
+    # hasilnya menyesatkan (terlihat seolah modalitas tidak berguna).
+    if tabel_wajah_ada and ada_wajah.sum() == 0:
+        contoh_data = ", ".join(str(x) for x in list(subs)[:3])
+        contoh_tabel = ", ".join(list(fitur_wajah)[:3])
+        print(f"  [PERINGATAN] 0 subjek cocok untuk fitur wajah!")
+        print(f"    id di data : {contoh_data}")
+        print(f"    id di tabel: {contoh_tabel}")
+        print(f"    Fusi wajah akan diabaikan — hasilnya TIDAK sah untuk "
+              f"dibandingkan. Pastikan data EEG berasal dari ds006780 asli.")
+    if tabel_mata_ada and ada_mata.sum() == 0:
+        print("  [PERINGATAN] 0 subjek cocok untuk fitur mata — "
+              "fusi mata diabaikan.")
     return (np.asarray(subs), y_sub, f_eeg,
             np.hstack([f_wajah, f_mata]))
 
@@ -165,10 +183,18 @@ def jalankan(
     # PENTING: kunci model bernama "SVM (RBF)", bukan "SVM". Memakai .get("SVM")
     # akan diam-diam jatuh ke model pertama (LightGBM) tanpa peringatan.
     daftar_model = build_models(cfg["random_state"])
-    nama_model = next((k for k in daftar_model if k.startswith("SVM")),
-                      next(iter(daftar_model)))
-    model_proto = daftar_model[nama_model]
-    print(f"  model: {nama_model}")
+    kandidat = list(cfg.get("model_multimodal") or [])
+    if kandidat:
+        dipakai = {k: v for k, v in daftar_model.items()
+                   if any(k.startswith(p) for p in kandidat)}
+        if not dipakai:
+            dipakai = daftar_model
+    else:
+        # baku: SVM saja (cepat) tetapi tetap bisa dibandingkan
+        dipakai = {k: v for k, v in daftar_model.items() if k.startswith("SVM")}
+        if not dipakai:
+            dipakai = dict(list(daftar_model.items())[:1])
+    print(f"  model: {', '.join(dipakai)}")
 
     # BUG YANG PERNAH TERJADI: n_splits dibatasi oleh jumlah KELAS, bukan
     # jumlah subjek, sehingga fold bisa berisi satu kelas saja dan balanced
@@ -180,29 +206,33 @@ def jalankan(
     print(f"  GroupKFold: {n_splits} fold (>=2 subjek per kelas di tiap fold)")
     hasil: Dict[str, dict] = {}
 
-    for nama, F in kondisi:
-        ba_list, auc_list = [], []
-        for tr, te in gkf.split(F, y_sub, groups=subs):
-            F_tr, F_te = _imputasi_median(F[tr], F[te])
-            F_tr, F_te = _standar(F_tr, F_te)
-            m = clone(model_proto)
-            m.fit(F_tr, y_sub[tr])
-            pred = m.predict(F_te)
-            ba_list.append(balanced_accuracy_score(y_sub[te], pred))
-            if hasattr(m, "predict_proba"):
-                prob = m.predict_proba(F_te)[:, 1]
-                if len(np.unique(y_sub[te])) > 1:
-                    auc_list.append(roc_auc_score(y_sub[te], prob))
-        hasil[nama] = {
-            "balanced_accuracy": float(np.mean(ba_list)),
-            "ba_sd": float(np.std(ba_list)),
-            "auc": float(np.mean(auc_list)) if auc_list else float("nan"),
-            "n_fitur": int(F.shape[1]),
-            "n_subjek": int(len(subs)),
-        }
-        print(f"  {nama:22s} BA = {hasil[nama]['balanced_accuracy']:.3f} "
-              f"± {hasil[nama]['ba_sd']:.3f} | AUC = {hasil[nama]['auc']:.3f} "
-              f"| {F.shape[1]} fitur")
+    for nama_model, model_proto in dipakai.items():
+        for nama, F in kondisi:
+            ba_list, auc_list = [], []
+            for tr, te in gkf.split(F, y_sub, groups=subs):
+                F_tr, F_te = _imputasi_median(F[tr], F[te])
+                F_tr, F_te = _standar(F_tr, F_te)
+                m = clone(model_proto)
+                m.fit(F_tr, y_sub[tr])
+                pred = m.predict(F_te)
+                ba_list.append(balanced_accuracy_score(y_sub[te], pred))
+                if hasattr(m, "predict_proba"):
+                    prob = m.predict_proba(F_te)[:, 1]
+                    if len(np.unique(y_sub[te])) > 1:
+                        auc_list.append(roc_auc_score(y_sub[te], prob))
+            kunci = nama if len(dipakai) == 1 else f"{nama} [{nama_model}]"
+            hasil[kunci] = {
+                "balanced_accuracy": float(np.mean(ba_list)),
+                "ba_sd": float(np.std(ba_list)),
+                "auc": float(np.mean(auc_list)) if auc_list else float("nan"),
+                "n_fitur": int(F.shape[1]),
+                "n_subjek": int(len(subs)),
+                "model": nama_model,
+                "kondisi": nama,
+            }
+            print(f"  {kunci:34s} BA = {hasil[kunci]['balanced_accuracy']:.3f} "
+                  f"± {hasil[kunci]['ba_sd']:.3f} | AUC = {hasil[kunci]['auc']:.3f} "
+                  f"| {F.shape[1]} fitur")
 
     return hasil
 

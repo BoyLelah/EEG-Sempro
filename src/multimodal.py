@@ -222,17 +222,41 @@ def ekstrak_fitur_mata(
     else:
         sinyal_mata = frontal.mean(axis=1)
 
+    # Kedipan dideteksi sebagai PUNCAK LOKAL yang menonjol, bukan sekadar
+    # sampel di atas ambang. Pendekatan ambang sederhana gagal pada latar
+    # beramplitudo tinggi: sinyal berayun melewati ambang berkali-kali dan
+    # terhitung sebagai ratusan "kedipan" palsu (terukur 620/menit).
+    #
+    # Syarat sebuah puncak dianggap kedipan:
+    #   1. |amplitudo| > ambang_kedip_uv
+    #   2. merupakan maksimum lokal dalam jendela +-200 ms
+    #   3. berjarak >= 250 ms dari kedipan sebelumnya (fisiologis)
+    jarak_min = max(1, int(round(0.25 * sfreq)))
+    jendela = max(1, int(round(0.20 * sfreq)))
+
     n_kedip = 0
     puncak = []
     for ep in sinyal_mata:
-        di_atas = np.abs(ep) > ambang_kedip_uv
-        if not di_atas.any():
+        a = np.abs(ep)
+        if a.max() <= ambang_kedip_uv:
             continue
-        # hitung transisi masuk (naik) sebagai satu kedipan
-        masuk = np.diff(di_atas.astype(np.int8), prepend=0) == 1
-        n_kedip += int(masuk.sum())
-        if di_atas.any():
-            puncak.append(float(np.abs(ep[di_atas]).max()))
+        # kandidat: maksimum lokal dalam jendela
+        kandidat = []
+        for t in range(jendela, len(a) - jendela):
+            if a[t] <= ambang_kedip_uv:
+                continue
+            if a[t] == a[t - jendela:t + jendela + 1].max():
+                kandidat.append(t)
+        if not kandidat:
+            continue
+        kandidat = np.asarray(kandidat)
+        # satukan kandidat yang berdekatan
+        dipakai = [int(kandidat[0])]
+        for t in kandidat[1:]:
+            if t - dipakai[-1] >= jarak_min:
+                dipakai.append(int(t))
+        n_kedip += len(dipakai)
+        puncak.extend(float(a[t]) for t in dipakai)
 
     durasi_menit = (X.shape[0] * X.shape[2]) / max(sfreq, 1e-9) / 60.0
     laju = n_kedip / durasi_menit if durasi_menit > 0 else float("nan")

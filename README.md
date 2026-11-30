@@ -6,6 +6,7 @@
 > 3. [`docs/RENCANA_DATA_ASLI.md`](docs/RENCANA_DATA_ASLI.md) — peta jalan 10 langkah
 >    · modalitas & paradigma dataset: [`docs/MODALITAS_DATASET.md`](docs/MODALITAS_DATASET.md)
 >    · fusi multimodal (EEG + wajah + mata): [`docs/MULTIMODAL.md`](docs/MULTIMODAL.md)
+>      — jalankan: `python -m scripts.run_multimodal`
 > 4. [`docs/CARA_PAKAI_AGEN_DI_LAPTOP.md`](docs/CARA_PAKAI_AGEN_DI_LAPTOP.md) — memakai agen AI di laptop sendiri
 >
 > **Disk penuh / laptop tidak kuat?** Kerjakan online di Colab — laptop tidak
