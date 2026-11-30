@@ -4,6 +4,7 @@
 > 1. [`docs/PANDUAN_SETUP_PYTHON.md`](docs/PANDUAN_SETUP_PYTHON.md) — siapkan Python (klik dua kali `setup_env.bat`)
 > 2. [`docs/PANDUAN_UNDUH_DATA.md`](docs/PANDUAN_UNDUH_DATA.md) — unduh dataset asli
 > 3. [`docs/RENCANA_DATA_ASLI.md`](docs/RENCANA_DATA_ASLI.md) — peta jalan 10 langkah
+>    · modalitas & paradigma dataset: [`docs/MODALITAS_DATASET.md`](docs/MODALITAS_DATASET.md)
 > 4. [`docs/CARA_PAKAI_AGEN_DI_LAPTOP.md`](docs/CARA_PAKAI_AGEN_DI_LAPTOP.md) — memakai agen AI di laptop sendiri
 >
 > **Disk penuh / laptop tidak kuat?** Kerjakan online di Colab — laptop tidak
