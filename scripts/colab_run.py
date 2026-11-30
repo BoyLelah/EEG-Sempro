@@ -135,6 +135,9 @@ def _zip_hasil(tujuan: Path, sertakan_dataset: bool = False) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(
         description="Unduh + bangun + latih di Colab dengan satu perintah")
+    ap.add_argument("--multimodal", action="store_true",
+                    help="unduh data perilaku wajah (~37 MB) dan jalankan "
+                         "perbandingan multimodal EEG+wajah+mata")
     ap.add_argument("--subset", default="rest2",
                     choices=["test", "rest1", "rest2", "rest3", "rest"])
     ap.add_argument("--target-dir", default="data/raw/ds006780")
@@ -240,9 +243,25 @@ def main() -> None:
         print(f"\n  Waktu total: {(time.time() - waktu_mulai) / 60:.1f} menit")
         return
 
+    # --- 3b. multimodal (opsional) ---------------------------------------
+    mm_dir = ROOT / "data" / "multimodal"
+    arg_mm = []
+    if args.multimodal:
+        _banner("3b/4  Data perilaku wajah (multimodal)")
+        _jalankan([sys.executable, "-m", "scripts.download_multimodal",
+                   "--ke", str(mm_dir), "--ya"], galat_fatal=False)
+        if mm_dir.exists():
+            arg_mm = ["--multimodal-dir", str(mm_dir)]
+
     # --- 4. latih -------------------------------------------------------
     _banner("4/4  Melatih 4 model (30-60 menit di Colab GPU)")
-    _jalankan([sys.executable, "run_all.py", "--data", npz])
+    _jalankan([sys.executable, "run_all.py", "--data", npz] + arg_mm)
+
+    if args.multimodal and arg_mm:
+        _banner("4b/4  Uji signifikansi penambahan modalitas")
+        _jalankan([sys.executable, "-m", "scripts.signifikansi_modalitas",
+                   "--data", npz, "--multimodal-dir", str(mm_dir)],
+                  galat_fatal=False)
 
     if drive is not None:
         for p in (ROOT / "results").glob("*"):

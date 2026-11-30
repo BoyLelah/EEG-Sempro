@@ -5,6 +5,8 @@ results/*
 !results/.gitkeep
 data/*.npz
 data/raw/
+data/multimodal/
+data/multimodal_clone/
 data/sample/
 data/*_meta.csv
 .streamlit/*

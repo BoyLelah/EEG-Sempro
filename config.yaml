@@ -30,6 +30,11 @@ bands:
 topomap_size: 64                  # ukuran grid citra (64x64)
 topomap_method: thin_plate_spline # interpolasi: thin_plate_spline | linear | cubic
 
+# --- Multimodal: model yang dibandingkan ---
+# Kosongkan untuk memakai SVM saja. Isi dua-duanya agar tabel memuat
+# perbandingan model pada tiap kondisi modalitas.
+model_multimodal: ["SVM", "LightGBM"]
+
 # --- Validasi subject-independent ---
 n_splits: 5                       # GroupKFold berdasarkan subject_id
 random_state: 42

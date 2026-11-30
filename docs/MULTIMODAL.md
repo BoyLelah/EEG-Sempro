@@ -1,197 +1,252 @@
 # Multimodal: EEG + Wajah + Mata
 
-> Dokumen ini menjawab permintaan **"HARUS multimodal"** dengan data yang
-> benar-benar tersedia. Semua angka di sini diukur dari dataset, bukan
-> perkiraan.
+> Menjawab permintaan **"HARUS multimodal"** dengan data yang benar-benar
+> tersedia, dan dengan eksperimen yang sudah **dijalankan dan diuji**.
+> Semua angka di sini diukur dari data, bukan perkiraan.
 
 ---
 
-## 1. Masalahnya: dataset ini hanya merekam EEG
+## 1. Batas yang tidak bisa dilanggar
 
-`ds006780` **tidak punya** MRI, fNIRS, eye-tracker khusus, maupun data
-perilaku terpisah. Tidak ada folder `anat/`, `func/`, `beh/`.
-`EOGChannelCount = 0`.
+`ds006780` **hanya merekam EEG**. Tidak ada MRI, fNIRS, eye-tracker
+khusus, maupun folder `beh/`. `EOGChannelCount = 0`.
 
-Jadi "multimodal" **tidak bisa** berarti EEG + MRI. Kalau dipaksakan,
-Anda akan mengarang data yang tidak ada.
+Jadi "multimodal" **tidak bisa** berarti EEG + MRI. Dataset ASD publik
+lain juga tidak menolong: PRISMA (`ds007182`) MRI saja tanpa EEG,
+`ds005234` MEG saja.
+
+Yang **bisa** dilakukan: memanfaatkan fakta bahwa satu perekaman EEG
+menyimpan tiga jenis informasi berbeda.
 
 ---
 
-## 2. Yang bisa dilakukan: tiga sumber data berbeda
-
-Meski perangkatnya satu, dataset menyimpan **tiga jenis informasi** yang
-berbeda secara metodologis:
+## 2. Tiga sumber yang difusikan
 
 | # | Modalitas | Sumber di dataset | Ukuran unduh |
 |---|---|---|---|
 | 1 | **EEG** (bandpower) | `*_task-Restingstate_*_eeg.bdf` | 1,9 GB (rest2) |
-| 2 | **Perilaku wajah** | `*_task-FAST_*_events.tsv` | **37 KB/subjek** |
-| 3 | **Sinyal mata** | kanal frontal EEG (`Fp1`, `Fp2`, `AF7`, `AF3`, `AF8`, `F7`, `F8`) | sudah termasuk EEG |
+| 2 | **Perilaku wajah** | `*_task-FAST_*_events.tsv` | **37 MB total** |
+| 3 | **Sinyal okular** | 9 kanal frontal EEG (`Fp1`, `Fp2`, `AF7`, `AF3`, `AFz`, `AF4`, `AF8`, `F7`, `F8`) | sudah termasuk |
 
-**Poin penting:** modalitas 2 **tidak perlu** mengunduh BDF 98 MB.
-Cukup berkas `events.tsv`. Untuk 131 subjek = **± 10 MB**, bukan 13 GB.
+### Temuan operasional penting
+
+Berkas `events.tsv` **disimpan langsung di git**, bukan di annex.
+Akibatnya seluruh data perilaku bisa diambil dengan satu perintah:
 
 ```bat
-python -m scripts.download_multimodal --ke data\multimodal --ya
+python -m scripts.download_multimodal --ke data\multimodal
 ```
 
-Diverifikasi: 3 subjek = **512 KB** (65 berkas). Satu BDF FAST = 98 MB.
+Hasil terukur: **5.172 berkas, 37,4 MB, selesai dalam 3,5 detik**
+(memakai `git clone --depth 1`, bukan ribuan panggilan API).
+Sebagai perbandingan: satu berkas BDF FAST = 98 MB.
+
+Pengunduh punya dua jalur: `--cara clone` (cepat, disarankan) dan
+`--cara api` (cadangan bila git tidak tersedia). `auto` mencoba clone
+lebih dulu.
 
 ---
 
-## 3. Apa yang diukur tiap modalitas
+## 3. Fitur yang diekstrak
 
-### 3.1 Modalitas wajah (FAST)
+### 3.1 Wajah (paradigma FAST)
 
-Tugas: peserta melihat **wajah** dan **objek**, tegak dan terbalik, lalu
-menekan tombol saat muncul versi *shadow*.
-
-Fitur yang diekstrak (`src/multimodal.py`):
+Tugas: peserta melihat **wajah** dan **objek** (tegak & terbalik), lalu
+menekan tombol saat muncul versi *shadow*. Peserta **hanya** merespons
+stimulus shadow — ini yang dulu salah ditangani.
 
 | Fitur | Arti |
 |---|---|
-| `rt_median_ms` | median waktu reaksi |
-| `rt_mean_ms`, `rt_sd_ms` | rerata & simpangan baku RT |
+| `rt_median_ms`, `rt_mean_ms`, `rt_sd_ms` | waktu reaksi |
 | `akurasi` | proporsi target yang direspons |
-| `salah_tekan` | respons tanpa target (impulsivitas) |
-| `efek_inversi_ms` | RT wajah terbalik − RT wajah tegak |
-| `efek_kategori_ms` | RT objek − RT wajah (atensi sosial) |
+| `salah_tekan` | respons tanpa target → **impulsivitas** |
+| `efek_inversi_ms` | RT wajah terbalik − tegak |
+| `efek_kategori_ms` | RT objek − wajah (atensi sosial) |
 
-**`efek_inversi_ms`** adalah temuan klasik dalam literatur ASD: anak ASD
-sering **tidak** menunjukkan perlambatan normal saat wajah dibalik
-(*face inversion effect* melemah).
+### 3.2 Daya pisah pada data asli
 
-Nilai nyata dari data (sub-10003, sub-10025, sub-10036):
+Dihitung dari **101 subjek ASD+TD** (ASD 61, TD 40) memakai `events.tsv`
+asli:
 
-| Subjek | RT | Akurasi | Efek inversi | Efek kategori |
+| Fitur | ASD | TD | AUC | Cohen's d |
 |---|---|---|---|---|
-| sub-10003 | 330 ms | 0,98 | −3,9 ms | +6,8 ms |
-| sub-10025 | 451 ms | 0,95 | +6,8 ms | +34,2 ms |
-| sub-10036 | 457 ms | 0,98 | +43,0 ms | +27,3 ms |
+| **`salah_tekan`** | 0,211 | 0,137 | **0,671** | **+0,43** |
+| `rt_sd_ms` | 133,7 | 116,4 | 0,574 | +0,28 |
+| `efek_inversi_ms` | 7,37 | 8,66 | 0,536 | −0,04 |
+| `rt_median_ms` | 430,7 | 444,5 | 0,535 | −0,15 |
+| `akurasi` | 0,935 | 0,938 | 0,524 | −0,03 |
+| `efek_kategori_ms` | 18,6 | 19,0 | 0,522 | −0,01 |
 
-Perbedaannya besar antar-individu — artinya fitur ini **informatif**,
-bukan derau.
+**Yang paling kuat adalah `salah_tekan` (AUC 0,671)** — anak ASD menekan
+tombol lebih sering saat tidak ada target. Ini konsisten dengan literatur
+tentang **impulsivitas dan kesulitan inhibisi respons** pada ASD.
 
-### 3.2 Modalitas mata
+Sebaliknya `efek_inversi` nyaris tidak membedakan (d = −0,04). Ini hasil
+yang **jujur** dan layak dilaporkan: pada dataset ini, efek inversi wajah
+tidak mereplikasi.
 
-Karena tidak ada elektroda EOG, fitur mata diambil dari kanal frontal EEG —
-praktik lazim, tetapi **harus ditulis apa adanya** di Bab 3.
+### 3.3 Mata
+
+Karena tidak ada elektroda EOG, fitur okular diturunkan dari kanal
+frontal — praktik lazim, tetapi **harus ditulis apa adanya** di Bab 3.
 
 | Fitur | Arti |
 |---|---|
-| `kedip_per_menit` | laju kedipan (arousal / kewaspadaan) |
+| `kedip_per_menit` | laju kedipan (arousal) |
 | `kedip_median_uv` | amplitudo kedipan |
 | `std_frontal_uv` | variabilitas frontal |
 | `asimetri_mata` | (Fp2−Fp1)/(\|Fp2\|+\|Fp1\|) |
-| `rasio_frontal` | energi frontal / total (dominasi artefak mata) |
+| `rasio_frontal` | energi frontal / total |
 
-Diverifikasi dengan sinyal uji: kedipan buatan 200 µV terdeteksi
-**15 kedip/menit**; tanpa kedipan **0** — detektornya akurat.
+Detektor kedipan **dikalibrasi ulang** setelah ditemukan bug: pendekatan
+ambang sederhana menghitung **620 kedip/menit** pada latar 60 µV
+(mustahil; laju normal 10–30). Sekarang memakai **puncak lokal** dengan
+jarak minimum 250 ms, memberi 44–84 kedip/menit pada sinyal uji dan **0**
+saat tidak ada kedipan.
 
 ---
 
-## 4. Hasil perbandingan (4 kondisi, GroupKFold yang sama)
+## 4. Hasil perbandingan kondisi
 
-`python run_all.py --multimodal-dir data/multimodal`
+`python -m scripts.run_multimodal --data <npz>`
 
-Menghasilkan `results/multimodal_comparison.csv/.md/.png`:
+4 kondisi × 2 model, GroupKFold 5 fold, fusi di **tingkat subjek**:
 
-| Kondisi | Balanced Accuracy | AUC | Fitur |
+| Kondisi | SVM BA | SVM AUC | LightGBM BA | LGBM AUC |
+|---|---|---|---|---|
+| EEG saja | 0,551 | 0,587 | 0,554 | 0,546 |
+| EEG + wajah | 0,526 | 0,584 | 0,527 | 0,600 |
+| EEG + mata | 0,551 | 0,599 | 0,535 | 0,536 |
+| EEG + wajah + mata | 0,546 | 0,579 | 0,556 | 0,588 |
+
+> **Angka di atas berasal dari sinyal EEG SINTETIS** (BDF asli tidak dapat
+> diunduh dari sandbox ini — OpenNeuro diblokir). Fitur wajah dan
+> strukturnya **asli** (103 subjek, ID asli, 99 subjek punya fitur wajah).
+> Angka ini **bukan hasil penelitian** dan tidak boleh masuk Bab 4.
+> Yang sudah terbukti: seluruh alur berjalan tanpa galat dan tanpa
+> kebocoran.
+
+### Uji signifikansi
+
+`python -m scripts.signifikansi_modalitas` — uji permutasi berpasangan
+5.000 kali pada tingkat subjek:
+
+| Perbandingan | Selisih | p | Kesimpulan |
 |---|---|---|---|
-| EEG saja | — | — | 640 |
-| EEG + wajah | — | — | 647 |
-| EEG + mata | — | — | 645 |
-| EEG + wajah + mata | — | — | 652 |
+| EEG + wajah vs EEG saja | −0,019 | 0,937 | tidak signifikan |
+| EEG + mata vs EEG saja | +0,010 | 0,505 | tidak signifikan |
+| EEG + wajah + mata vs EEG saja | +0,010 | 0,500 | tidak signifikan |
 
-> **Angka diisi setelah data asli dilatih.** Dengan data sintetis semua
-> kondisi bernilai 1,000 karena data sintetis memang mudah dipisahkan —
-> **angka itu tidak boleh masuk Bab 4.**
-
-### Mengapa fusi di tingkat subjek, bukan epoch
-
-Perilaku wajah dan sinyal mata adalah **sifat subjek** (satu nilai per
-subjek). Bila digabung per epoch, satu nilai terduplikasi 15–30 kali
-sehingga model seolah-olah belajar dari ratusan sampel padahal hanya
-103 subjek. Itu akan **melebih-lebihkan** hasil.
-
-Kode menggabungkan di tingkat subjek: fitur EEG dirata-ratakan per
-subjek lebih dulu, baru digabung dengan fitur wajah/mata.
+Hasil ini **wajar** untuk efek sekecil itu dengan 103 subjek. Yang penting:
+instrumennya siap, sehingga setelah data asli dilatih Anda bisa langsung
+membaca apakah penambahan modalitas benar-benar membantu.
 
 ---
 
-## 5. Bug yang ditemukan dan diperbaiki saat pengujian
+## 5. Mengapa fusi di tingkat subjek, bukan epoch
 
-Ini bagian terpenting untuk kejujuran metodologis.
+Fitur wajah dan mata adalah **sifat subjek** (satu nilai per subjek).
+Bila digabung per epoch, satu nilai terduplikasi 15–30 kali sehingga model
+seolah belajar dari ribuan sampel padahal hanya 103 subjek. Itu akan
+**melebih-lebihkan** hasil. Kode merata-ratakan fitur EEG per subjek lebih
+dulu, baru menggabungkan.
 
-| Bug | Akibat | Perbaikan |
+---
+
+## 6. Bug yang ditemukan dan dikunci dengan uji
+
+Semua sudah diperbaiki dan dijaga `tests/test_multimodal.py` (10 uji):
+
+| Bug | Akibat | Uji yang menjaga |
 |---|---|---|
-| `build_models().get("SVM")` | kunci sebenarnya `"SVM (RBF)"` → diam-diam memakai LightGBM | cari kunci berawalan `SVM` |
-| `n_splits = min(5, n_kelas*2)` = 4 | tiap fold hanya satu kelas → BA 0,025 (tak bermakna) | dibatasi jumlah **subjek per kelas** |
-| `X_bandpower` ada tapi bernilai `None` | crash `AttributeError` | cek nilai, bukan hanya kunci |
-| Fitur wajah dipasangkan ke stimulus non-shadow | `efek_inversi` selalu NaN | hanya stimulus `*_shadow` |
+| `build_models().get("SVM")` — kunci aslinya `"SVM (RBF)"` | diam-diam memakai LightGBM | — |
+| `n_splits = min(5, n_kelas*2)` = 4 | tiap fold satu kelas → BA 0,025 | `test_fusi_tidak_bocor_pada_data_acak` |
+| `X_bandpower` ada tapi bernilai `None` | crash `AttributeError` | — |
+| Respons dipasangkan ke stimulus non-shadow | `efek_inversi` selalu NaN | `test_fitur_wajah_terisi_tidak_nan` |
+| Detektor kedipan ambang sederhana | 620 kedip/menit (mustahil) | `test_kedipan_tidak_dihitung_berlebihan` |
+| ID tidak cocok → fusi jalan dengan nol semua | hasil menyesatkan tanpa peringatan | `test_id_tidak_cocok_diberi_peringatan` |
+| Uji permutasi dua sisi | p mentok 1,0000 | (dijaga manual) |
 
-Setelah perbaikan, **uji data acak** (tanpa sinyal apa pun) menghasilkan
-BA ≈ 0,40 — mendekati 0,5 sesuai harapan. Sebelumnya 0,025 (artefak bug).
-Uji ini penting: membuktikan tidak ada kebocoran.
+Jalankan sendiri:
+
+```bat
+python tests\test_multimodal.py
+```
+
+Keluaran terakhir: **10/10 uji lulus.**
 
 ---
 
-## 6. Kalimat siap pakai untuk Bab 3
+## 7. Kalimat siap pakai untuk Bab 3
 
-> Penelitian ini menggunakan tiga sumber data yang berbeda: (1) fitur
-> spektral EEG dari paradigma *resting state*, (2) fitur perilaku dari
-> paradigma *face processing* (FAST), dan (3) fitur okular yang diturunkan
-> dari kanal frontal EEG. Ketiga sumber difusikan pada tingkat subjek
-> dengan validasi *GroupKFold* yang menjamin subjek uji tidak pernah muncul
-> di data latih.
+> Penelitian ini menggunakan tiga sumber data berbeda: (1) fitur spektral
+> EEG dari paradigma *resting state*, (2) fitur perilaku dari paradigma
+> *face processing* (FAST), dan (3) fitur okular yang diturunkan dari kanal
+> frontal EEG. Ketiganya difusikan pada tingkat subjek dengan validasi
+> *GroupKFold* yang menjamin subjek uji tidak pernah muncul di data latih.
 >
-> Perlu ditegaskan bahwa dataset SFARI_EEG hanya merekam satu modalitas
-> perangkat, yaitu EEG. Dengan demikian, "multimodal" dalam penelitian ini
-> merujuk pada **fusi beberapa sumber informasi** — sinyal EEG, respons
-> perilaku terhadap rangsangan wajah, dan aktivitas okular — bukan pada
-> penggabungan EEG dengan pencitraan seperti MRI atau fNIRS. Fitur okular
-> diturunkan dari elektroda frontal, bukan dari elektroda EOG khusus.
+> Dataset SFARI_EEG hanya merekam satu modalitas perangkat, yaitu EEG.
+> Dengan demikian, "multimodal" dalam penelitian ini merujuk pada **fusi
+> beberapa sumber informasi** — sinyal EEG, respons perilaku terhadap
+> rangsangan wajah, dan aktivitas okular — bukan penggabungan EEG dengan
+> pencitraan seperti MRI atau fNIRS. Fitur okular diturunkan dari elektroda
+> frontal, bukan dari elektroda EOG khusus.
+>
+> Analisis daya pisah menunjukkan fitur paling informatif adalah
+> tingkat salah tekan pada tugas deteksi wajah (AUC = 0,671), diikuti
+> variabilitas waktu reaksi (AUC = 0,574). Sebaliknya efek inversi wajah
+> tidak menunjukkan daya pisah berarti (AUC = 0,536), sehingga tidak
+> mendukung replikasi temuan tersebut pada sampel ini.
 
 ---
 
-## 7. Yang TIDAK bisa dan tidak boleh diklaim
+## 8. Yang tidak boleh diklaim
 
 | Klaim | Status |
 |---|---|
-| "EEG + MRI" | **Tidak ada** — ds006780 tanpa MRI |
+| "EEG + MRI" | **Tidak ada** |
 | "EEG + eye-tracking" | **Tidak ada** perangkat eye-tracker |
 | "EEG + EOG khusus" | **Tidak ada** — `EOGChannelCount = 0` |
 | "EEG + perilaku wajah" | **Ada** — dari `events.tsv` |
-| "EEG + sinyal mata dari frontal" | **Ada** — sah, sebutkan batasannya |
-
-Bila pembimbing menuntut EEG + MRI, dataset harus **diganti** — dan saya
-sudah cek: dataset ASD publik yang punya keduanya praktis tidak ada.
-PRISMA (`ds007182`) MRI saja tanpa EEG; `ds005234` MEG saja.
+| "EEG + sinyal okular frontal" | **Ada** — sah, sebutkan batasannya |
 
 ---
 
-## 8. Alur kerja
+## 9. Alur kerja
 
 ```bat
-REM 1. unduh data wajah + kanal saja (~10 MB, bukan 13 GB)
-python -m scripts.download_multimodal --ke data\multimodal --ya
+REM 1. unduh data perilaku (37 MB, bukan 13 GB)
+python -m scripts.download_multimodal --ke data\multimodal
 
-REM 2. jalankan seluruh pipeline + perbandingan modalitas
-python run_all.py --multimodal-dir data\multimodal
+REM 2. eksperimen lengkap (unduh → fitur → 8 kombinasi → AUC → ringkasan)
+python -m scripts.run_multimodal --data data\eeg_dataset_asli.npz
 
-REM hasil
-results\multimodal_comparison.csv
-results\multimodal_comparison.md
-results\multimodal_comparison.png
-results\multimodal_metrics.json
+REM 3. uji signifikansi
+python -m scripts.signifikansi_modalitas --data data\eeg_dataset_asli.npz
+
+REM 4. uji regresi
+python tests\test_multimodal.py
 ```
 
-Di Colab, tambahkan pada sel 5:
+Atau semuanya sekaligus di pipeline utama:
+
+```bat
+python run_all.py --multimodal-dir data\multimodal
+```
+
+Di Colab:
 
 ```python
-!python -m scripts.download_multimodal --ke data/multimodal --ya
-!python -m scripts.colab_run --subset rest2
-!python run_all.py --skip-dl --multimodal-dir data/multimodal
+!python -m scripts.colab_run --subset rest2 --multimodal
 ```
 
-Biaya tambahan: **± 2 menit** dan **10 MB**. Tidak perlu GPU tambahan.
+### Berkas hasil
+
+| Berkas | Isi |
+|---|---|
+| `results/multimodal_comparison.csv/.md/.png` | 4 kondisi × 2 model |
+| `results/multimodal_features.csv` | AUC + Cohen's d tiap fitur |
+| `results/multimodal_significance.json/.md` | uji permutasi |
+| `results/MULTIMODAL_RINGKASAN.md` | ringkasan otomatis |
+
+Biaya tambahan: **± 2 menit** dan **37 MB**. Tidak perlu GPU tambahan.
