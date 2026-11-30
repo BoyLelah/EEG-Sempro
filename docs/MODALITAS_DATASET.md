@@ -18,8 +18,13 @@ maupun data perilaku terpisah.
 | MEG / fNIRS / PET | Tidak | tidak ada |
 | Perilaku terpisah (`beh/`) | Tidak | perilaku terekam sebagai **trigger** di kanal `Status` |
 
-**Implikasi untuk skripsi:** jangan menulis "multimodal". Tulis
-**"single-modalitas EEG, multi-paradigma"** — itu yang akurat.
+**Implikasi untuk skripsi:** pada sisi **perangkat**, dataset ini hanya
+EEG. Namun ada tiga **sumber informasi** berbeda yang bisa difusikan —
+EEG, perilaku wajah (dari `events.tsv`), dan sinyal mata (dari kanal
+frontal). Rincian lengkap: [`MULTIMODAL.md`](MULTIMODAL.md).
+
+Jangan menulis "EEG + MRI" — itu tidak ada. Tulis **"fusi EEG + perilaku
+wajah + sinyal okular"** dan sebutkan batasannya.
 
 ---
 
