@@ -4,11 +4,13 @@ Jalankan seluruh pipeline dalam satu perintah:
     python run_all.py                # pakai data di config.yaml
     python run_all.py --synthetic    # buat data demo sintetis dulu, lalu jalan
     python run_all.py --skip-dl      # hanya baseline klasik (tanpa torch)
+    python run_all.py --multimodal-dir data/multimodal   # + fusi modalitas
 
 Hasil tersimpan di results/:
     baseline_metrics.json, eegnet_metrics.json, topomap_cnn_metrics.json
     comparison.csv / comparison.md / comparison.png / efficiency.png
     significance.json (uji Wilcoxon, bootstrap CI, DeLong)
+    multimodal_comparison.csv/.md/.png (bila --multimodal-dir diisi)
     models/*.pt, *.pkl  |  figures/*.png
 """
 
@@ -32,6 +34,13 @@ def main():
                         help="file .npz yang dipakai (default: data_path di "
                              "config.yaml). Pakai ini untuk melatih pada "
                              "hasil build_dataset tanpa mengedit config.")
+    parser.add_argument("--multimodal-dir", default=None,
+                        help="folder hasil unduhan data modalitas tambahan "
+                             "(wajah + mata), mis. data/multimodal. Bila diisi, "
+                             "dijalankan perbandingan EEG saja vs EEG+wajah vs "
+                             "EEG+mata vs EEG+wajah+mata.")
+    parser.add_argument("--lewati-multimodal", action="store_true",
+                        help="lewati perbandingan multimodal")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -61,6 +70,32 @@ def main():
         train_topomap_cnn.run(cfg, data)
     else:
         print("\n[info] --skip-dl: EEGNet & Topomap CNN dilewati.")
+
+    # --- perbandingan multimodal (EEG + wajah + mata) ---------------------
+    mm_dir = args.multimodal_dir
+    if mm_dir and not args.lewati_multimodal:
+        from src import multimodal_fusion
+        from src.multimodal import kumpulkan_fitur_wajah, ekstrak_fitur_mata
+
+        fw = kumpulkan_fitur_wajah(mm_dir)
+        print(f"[info] fitur wajah: {len(fw)} subjek")
+
+        fm = {}
+        for sub in dict.fromkeys(data["subject_id"].tolist()):
+            m = data["subject_id"] == sub
+            Xs = data.get("X_bandpower")
+            Xs = Xs[m] if Xs is not None else data["X"][m]
+            f = ekstrak_fitur_mata(Xs, float(data["sfreq"]), data["ch_names"])
+            if f:
+                fm[str(sub)] = f
+        print(f"[info] fitur mata: {len(fm)} subjek")
+
+        hasil_mm = multimodal_fusion.jalankan(cfg, data, fw, fm)
+        multimodal_fusion.simpan(hasil_mm, cfg.get("results_dir", "results"))
+    elif not args.lewati_multimodal:
+        print("\n[info] --multimodal-dir tidak diisi: perbandingan modalitas "
+              "dilewati. Jalankan scripts/download_multimodal.py lalu "
+              "tambahkan --multimodal-dir data/multimodal.")
 
     from src import evaluate
     evaluate.run(cfg)
